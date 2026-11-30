@@ -38,6 +38,14 @@ function messageFrom(body: unknown, status: number): string {
       })
       .join("; ");
   }
+  if (detail && typeof detail === "object") {
+    // Structured refusal, e.g. {message, failures: [...]} when a knowledge change breaks regression cases.
+    const d = detail as { message?: unknown; failures?: unknown };
+    if (typeof d.message === "string") {
+      const list = Array.isArray(d.failures) ? d.failures.map(String) : [];
+      return list.length ? `${d.message} ${list.join("; ")}` : d.message;
+    }
+  }
   if (status >= 500) return "The server had a problem. Please try again.";
   return `Request failed (${status}).`;
 }

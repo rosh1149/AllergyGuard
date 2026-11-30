@@ -37,7 +37,16 @@ export function recipeFromVersion(v: RecipeVersion | null): RecipeInput {
   };
 }
 
+/** Ready a recipe for saving. Untouched blank rows are dropped; a cross-contact row that has details
+ * but no allergen is an error, never silently discarded (it would vanish from the dish). */
 export function cleanRecipe(r: RecipeInput): RecipeInput {
+  const missing = r.cross_contacts
+    .map((c, i) => ({ c, n: i + 1 }))
+    .filter(({ c }) => !c.allergen_code && (c.description.trim() || c.ingredient || c.kind !== "other"));
+  if (missing.length) {
+    const rows = missing.map(({ n, c }) => `row ${n}${c.description.trim() ? ` ("${c.description.trim()}")` : ""}`).join(", ");
+    throw new Error(`Choose the allergen for cross-contact ${rows}, or remove ${missing.length > 1 ? "those rows" : "that row"}. Nothing was saved.`);
+  }
   return {
     ...r,
     ingredients: r.ingredients.filter((i) => i.name.trim()).map((i) => ({ ...i, name: i.name.trim() })),
@@ -145,7 +154,9 @@ export function RecipeEditor({
       <p className="muted" style={{ fontSize: "0.88rem" }}>Where could an allergen get onto this dish? Record the cause and whether staff have checked it.</p>
       {value.cross_contacts.map((c, i) => (
         <div className="cc-row" key={i}>
-          <select aria-label="Cross-contact allergen" value={c.allergen_code} onChange={(e) => setCC(i, { allergen_code: e.target.value })}>
+          <select aria-label="Cross-contact allergen" value={c.allergen_code} onChange={(e) => setCC(i, { allergen_code: e.target.value })}
+            aria-invalid={!c.allergen_code && Boolean(c.description.trim() || c.ingredient || c.kind !== "other")}
+            className={!c.allergen_code && (c.description.trim() || c.ingredient || c.kind !== "other") ? "invalid" : undefined}>
             <option value="">Allergen…</option>
             {allergens.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
           </select>

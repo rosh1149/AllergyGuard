@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { api } from "../../api/client";
 import type { AuditEntry, ManufacturerSite, Metrics, SourceAdapterInfo, TraceDetail, TraceSummary, UnresolvedIngredient } from "../../api/types";
 import { RULE_LABELS, TraceView } from "../../components/ResultView";
@@ -14,6 +14,7 @@ export function AdminLayout() {
         <div className="rname">Administration</div>
         <NavLink to="/admin" end>Monitoring</NavLink>
         <NavLink to="/admin/review">Review queue</NavLink>
+        <NavLink to="/admin/knowledge">Knowledge base</NavLink>
         <NavLink to="/admin/unresolved">Unidentified ingredients</NavLink>
         <NavLink to="/admin/sources">Data sources</NavLink>
         <NavLink to="/admin/manufacturers">Manufacturer sites</NavLink>
@@ -177,6 +178,7 @@ export function UnresolvedPage() {
                     <input aria-label={`Concept for ${u.text}`} placeholder="concept slug" value={concept[u.id] ?? ""} onChange={(e) => setConcept({ ...concept, [u.id]: e.target.value })} style={{ width: 140 }} />
                     <button className="small primary" disabled={!concept[u.id]} onClick={() => decide(u.id, "resolved")}>Link</button>
                     <button className="small" onClick={() => decide(u.id, "ignored")}>Not an ingredient</button>
+                    <Link to={`/admin/knowledge?text=${encodeURIComponent(u.text)}`}><button className="small">Propose</button></Link>
                   </div>
                 </td>
               </tr>

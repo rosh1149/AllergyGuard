@@ -4,6 +4,7 @@ import { useAuth } from "./auth/AuthContext";
 import { Spinner } from "./components/ui";
 import { LoginPage, RestaurantSignupPage, SignupPage } from "./pages/Auth";
 import { AdminAuditPage, AdminLayout, AdminReviewPage, ManufacturerSitesPage, MonitoringPage, SourcesPage, TracesPage, UnresolvedPage } from "./pages/admin/AdminPages";
+import { KnowledgePage } from "./pages/admin/KnowledgePage";
 import { HistoryDetailPage, HistoryPage } from "./pages/customer/History";
 import { HomePage } from "./pages/customer/Home";
 import { PackagedCheckPage } from "./pages/customer/PackagedCheck";
@@ -97,6 +98,7 @@ export function App() {
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<MonitoringPage />} />
           <Route path="review" element={<AdminReviewPage />} />
+          <Route path="knowledge" element={<KnowledgePage />} />
           <Route path="unresolved" element={<UnresolvedPage />} />
           <Route path="sources" element={<SourcesPage />} />
           <Route path="manufacturers" element={<ManufacturerSitesPage />} />

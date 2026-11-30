@@ -365,6 +365,12 @@ cd backend && python -m app.evaluation
 - **Check traces** for administrators (`/admin/traces`, `GET /api/admin/assessments`): timing and
   processing stages of recent checks, with no customer, ingredients or allergens shown.
 - **Test matrix**: `docs/TEST_MATRIX.md`.
+- **Knowledge base screen** (`/admin/knowledge`): administrators propose new names, concepts, relations,
+  allergen terms, regulatory entries and FoodOn mappings; a different administrator approves or rejects
+  them, and a change that breaks the regression cases is refused with the reason shown. Unidentified
+  ingredients link straight to a prefilled proposal.
+- **Recipe editor**: a cross-contact row with details but no allergen now stops the save with a message
+  instead of being silently dropped.
 
 ## Stage 4: research experiments
 

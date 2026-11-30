@@ -128,6 +128,7 @@ button:hover { background: var(--surface-2); }
 button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
 button.primary:hover { background: var(--primary-hover); }
 button.danger { color: var(--danger); border-color: #fda29b; }
+select.invalid, input.invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 button.link { background: none; border: none; padding: 0; color: var(--primary); font-weight: 600; text-decoration: underline; }
 button.small { padding: 0.25rem 0.6rem; font-size: 0.88rem; }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
