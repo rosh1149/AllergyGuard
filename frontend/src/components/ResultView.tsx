@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { AllergenAssessment, AnalysisResult, EvidenceRef, Outcome, SourceSummary, StageRecord, Step } from "../api/types";
-import { formatDate, OUTCOME_LABELS, OutcomeBadge } from "./ui";
+import { OutcomeIcon } from "./Icons";
+import { Alert, formatDate, OUTCOME_LABELS, OutcomeBadge } from "./ui";
 
 const HEADLINES: Record<Outcome, string> = {
   PRESENT: "Contains one or more of your allergens",
@@ -11,11 +12,11 @@ const HEADLINES: Record<Outcome, string> = {
 };
 
 const SUBLINES: Record<Outcome, string> = {
-  PRESENT: "Don't rely on this item unless staff or the manufacturer confirm an allergen-free option.",
-  POSSIBLE_CROSS_CONTACT: "The item may come into contact with an allergen during preparation or manufacturing.",
-  UNKNOWN: "Some of your allergens couldn't be assessed. Treat this as unconfirmed.",
+  PRESENT: "Avoid this item unless staff or the manufacturer confirm a dedicated allergen-free preparation.",
+  POSSIBLE_CROSS_CONTACT: "This item may come into contact with an allergen during preparation, cooking, or manufacturing.",
+  UNKNOWN: "Some of your allergens could not be confirmed. Treat this item as unconfirmed and verify the label or ask staff.",
   NOT_LISTED_IN_VERIFIED_RECORDS:
-    "This is not a guarantee that they are absent. Records can be incomplete or out of date.",
+    "Important: This is not a guarantee that allergens are absent. Recipes, suppliers, and labels can change.",
 };
 
 export const BASIS_LABELS: Record<string, string> = {
@@ -25,7 +26,7 @@ export const BASIS_LABELS: Record<string, string> = {
   cross_contact: "Cross-contact",
   possible_source: "Ingredient source not stated",
   unverified_source: "Unverified source only",
-  free_from_claim: "Free-from claim (can't be verified)",
+  free_from_claim: "Free-from claim (cannot be verified)",
   not_found_in_verified_records: "Checked against verified records",
   insufficient_evidence: "Not enough reliable information",
 };
@@ -76,9 +77,21 @@ function EvidenceLine({ e }: { e: EvidenceRef }) {
   return (
     <li>
       <span>{what && <strong>{what}</strong>}</span>
-      {e.matched_as && <small> read as “{e.matched_as}”{e.match_method && METHODS[e.match_method] ? ` (${METHODS[e.match_method]})` : ""}</small>}
+      {e.matched_as && (
+        <small>
+          {" "}
+          read as “{e.matched_as}”
+          {e.match_method && METHODS[e.match_method] ? ` (${METHODS[e.match_method]})` : ""}
+        </small>
+      )}
       {e.relationship_path && (
-        <div><small className="muted">Link: {e.relationship_path}{e.allergen_category && ` → ${e.allergen_category}`}{e.foodon_id && ` (${e.foodon_id})`}</small></div>
+        <div>
+          <small className="muted">
+            Link: {e.relationship_path}
+            {e.allergen_category && ` → ${e.allergen_category}`}
+            {e.foodon_id && ` (${e.foodon_id})`}
+          </small>
+        </div>
       )}
       <div>
         <small className="muted">
@@ -94,14 +107,14 @@ function EvidenceLine({ e }: { e: EvidenceRef }) {
 
 const CROSS_CONTACT: Record<string, string> = {
   reported: "Cross-contact: reported (see above).",
-  none_reported: "Cross-contact: the records say it was checked and none was found.",
+  none_reported: "Cross-contact: records say it was checked and none was found.",
   not_assessed: "Cross-contact: not stated by any source. That is not evidence of no cross-contact.",
 };
 
 function AllergenCard({ a }: { a: AllergenAssessment }) {
   const rules = a.rules ?? [];
   return (
-    <div className={`allergen-card o-${a.outcome}`}>
+    <article className={`allergen-card o-${a.outcome}`}>
       <div className="spread">
         <strong>
           {a.name}
@@ -115,31 +128,49 @@ function AllergenCard({ a }: { a: AllergenAssessment }) {
         ))}
       </ul>
       {a.cross_contact && a.cross_contact !== "reported" && (
-        <small className="muted">{CROSS_CONTACT[a.cross_contact]}</small>
+        <small className="muted" style={{ display: "block", marginTop: "0.4rem" }}>
+          {CROSS_CONTACT[a.cross_contact]}
+        </small>
       )}
       {(a.evidence.length > 0 || rules.length > 0) && (
         <details className="inner">
           <summary>Why: evidence and rules</summary>
           {a.basis && a.basis.length > 0 && (
-            <div className="chips" style={{ marginBottom: "0.4rem" }}>
-              {[...new Set(a.basis)].map((b) => <span key={b} className="chip">{BASIS_LABELS[b] ?? b}</span>)}
+            <div className="chips" style={{ marginBottom: "0.5rem" }}>
+              {[...new Set(a.basis)].map((b) => (
+                <span key={b} className="chip">
+                  {BASIS_LABELS[b] ?? b}
+                </span>
+              ))}
             </div>
           )}
-          {a.evidence.length > 0 && <ul className="plain evidence">{a.evidence.map((e, i) => <EvidenceLine key={i} e={e} />)}</ul>}
+          {a.evidence.length > 0 && (
+            <ul className="plain evidence">
+              {a.evidence.map((e, i) => (
+                <EvidenceLine key={i} e={e} />
+              ))}
+            </ul>
+          )}
           {rules.length > 0 && (
-            <div style={{ marginTop: "0.4rem" }}>
+            <div style={{ marginTop: "0.5rem" }}>
               <small className="muted">Decision rule{rules.length > 1 ? "s" : ""}:</small>
               <ul className="rules">
-                {rules.map((r) => <li key={r}><code>{r}</code> {RULE_LABELS[r] ?? ""}</li>)}
+                {rules.map((r) => (
+                  <li key={r}>
+                    <code>{r}</code> {RULE_LABELS[r] ?? ""}
+                  </li>
+                ))}
               </ul>
             </div>
           )}
           {a.regulated_in && a.regulated_in.length > 0 && (
-            <small className="muted">Allergen labelling rules list this in: {a.regulated_in.join(", ")}</small>
+            <small className="muted" style={{ display: "block", marginTop: "0.4rem" }}>
+              Allergen labelling rules list this in: {a.regulated_in.join(", ")}
+            </small>
           )}
         </details>
       )}
-    </div>
+    </article>
   );
 }
 
@@ -148,27 +179,39 @@ function SourceItem({ s }: { s: SourceSummary }) {
     <li>
       <div className="spread">
         <strong>{s.name}</strong>
-        <span className="row" style={{ gap: "0.3rem" }}>
+        <span className="row" style={{ gap: "0.35rem" }}>
           <span className="badge neutral">{s.type_label}</span>
-          {s.completeness && s.completeness !== "complete" && <span className="badge o-UNKNOWN">{COMPLETENESS[s.completeness]}</span>}
+          {s.completeness && s.completeness !== "complete" && (
+            <span className="badge o-UNKNOWN">{COMPLETENESS[s.completeness]}</span>
+          )}
           {s.fresh === false && <span className="badge o-POSSIBLE_CROSS_CONTACT">Out of date</span>}
         </span>
       </div>
       <small className="muted">
-        {[s.reference, s.verification && (VERIFICATION[s.verification] ?? s.verification),
-          s.as_of && `as of ${dateOnly(s.as_of)}${s.age_days != null ? ` (${s.age_days} days ago)` : ""}`]
-          .filter(Boolean).join(" · ")}
+        {[
+          s.reference,
+          s.verification && (VERIFICATION[s.verification] ?? s.verification),
+          s.as_of && `as of ${dateOnly(s.as_of)}${s.age_days != null ? ` (${s.age_days} days ago)` : ""}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </small>
       {s.url && (
-        <div><a href={s.url} target="_blank" rel="noreferrer">View source</a></div>
+        <div style={{ marginTop: "0.25rem" }}>
+          <a href={s.url} target="_blank" rel="noreferrer">
+            View source
+          </a>
+        </div>
       )}
       {s.ingredients.length > 0 && (
-        <p style={{ margin: "0.3rem 0" }}>
+        <p style={{ margin: "0.35rem 0" }}>
           <small>Ingredients: {s.ingredients.join(", ")}</small>
         </p>
       )}
       {s.unresolved_items && s.unresolved_items.length > 0 && (
-        <p style={{ margin: "0.2rem 0" }}><small>Not identified: {s.unresolved_items.join(", ")}</small></p>
+        <p style={{ margin: "0.2rem 0" }}>
+          <small>Not identified: {s.unresolved_items.join(", ")}</small>
+        </p>
       )}
       {s.used_for_absence ? (
         <small className="ok-text">Used to check which allergens are not listed.</small>
@@ -180,32 +223,74 @@ function SourceItem({ s }: { s: SourceSummary }) {
 }
 
 const STAGE_NAMES: Record<string, string> = {
-  barcode: "Barcode", ocr: "Label reading (OCR)", image_recognition: "Product recognition", product_lookup: "Product lookup",
-  dish_recognition: "Dish recognition", dish_match: "Menu match", restaurant_records: "Restaurant records",
-  public_recipes: "Public recipes", normalization: "Ingredient normalization", concept_mapping: "Concept mapping",
-  fusion: "Evidence fusion", decision: "Decision", explanation: "Explanation", analysis: "Analysis",
+  barcode: "Barcode",
+  ocr: "Label reading (OCR)",
+  image_recognition: "Product recognition",
+  product_lookup: "Product lookup",
+  dish_recognition: "Dish recognition",
+  dish_match: "Menu match",
+  restaurant_records: "Restaurant records",
+  public_recipes: "Public recipes",
+  normalization: "Ingredient normalization",
+  concept_mapping: "Concept mapping",
+  fusion: "Evidence fusion",
+  decision: "Decision",
+  explanation: "Explanation",
+  analysis: "Analysis",
 };
 
-export function TraceView({ trace, duration, knowledgeVersion }: { trace: StageRecord[]; duration?: number | null; knowledgeVersion?: number }) {
+export function TraceView({
+  trace,
+  duration,
+  knowledgeVersion,
+}: {
+  trace: StageRecord[];
+  duration?: number | null;
+  knowledgeVersion?: number;
+}) {
   return (
     <details>
-      <summary>Processing details{duration != null && <small className="muted"> · {duration} ms</small>}</summary>
+      <summary>
+        Technical processing details
+        {duration != null && <small className="muted"> · {duration} ms</small>}
+      </summary>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Stage</th><th>Status</th><th>Time</th><th>Counts</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Status</th>
+              <th>Time</th>
+              <th>Counts</th>
+            </tr>
+          </thead>
           <tbody>
             {trace.map((t, i) => (
               <tr key={i}>
                 <td>{STAGE_NAMES[t.name] ?? t.name.replace(/_/g, " ")}</td>
-                <td><span className={`badge ${t.status === "done" ? "ok" : t.status === "failed" ? "o-PRESENT" : "neutral"}`}>{t.status}</span></td>
+                <td>
+                  <span className={`badge ${t.status === "done" ? "ok" : t.status === "failed" ? "o-PRESENT" : "neutral"}`}>
+                    {t.status}
+                  </span>
+                </td>
                 <td style={{ whiteSpace: "nowrap" }}>{t.duration_ms != null ? `${t.duration_ms} ms` : ""}</td>
-                <td><small className="muted">{Object.entries(t.counts ?? {}).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join(" · ")}</small></td>
+                <td>
+                  <small className="muted">
+                    {Object.entries(t.counts ?? {})
+                      .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
+                      .join(" · ")}
+                  </small>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {knowledgeVersion != null && <small className="muted">Allergen knowledge base version {knowledgeVersion}. These details contain no personal information.</small>}
+      {knowledgeVersion != null && (
+        <small className="muted" style={{ display: "block", marginTop: "0.5rem" }}>
+          Allergen knowledge base version {knowledgeVersion}. These details contain no personal information.
+        </small>
+      )}
     </details>
   );
 }
@@ -289,73 +374,91 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
   };
   return (
     <div className="stack" aria-live="polite">
+      {/* Layer 1: Quick Answer */}
       <div className={`verdict o-${o}`}>
-        <small style={{ fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-          {OUTCOME_LABELS[o]}
-        </small>
-        <h2>{HEADLINES[o]}</h2>
-        <p>{SUBLINES[o]}</p>
-        {result.identity_label && (
-          <p style={{ marginTop: "0.5rem" }}>
-            <small>Checked: {result.identity_label}</small>
-          </p>
-        )}
-        {saved && result.assessment_id && (
-          <p style={{ marginTop: "0.25rem" }}>
-            <small>Saved to <Link to={`/history/${result.assessment_id}`}>your history</Link>{result.evaluated_at && ` · ${formatDate(result.evaluated_at)}`}</small>
-          </p>
-        )}
-      </div>
-
-      <AtAGlance items={result.your_allergens} />
-
-      <div>
-        <button type="button" className="small" aria-expanded={details} aria-controls="result-details" onClick={toggle}>
-          {details ? "Hide details" : "Show details: why, and the evidence"}
-        </button>
-      </div>
-      {details && (
-        <section id="result-details" aria-label="Details for each allergy">
-          <div className="allergen-list">
-            {result.your_allergens.map((a) => (
-              <AllergenCard key={a.code} a={a} />
-            ))}
+        <div className="verdict-header">
+          <div className="verdict-icon" aria-hidden="true">
+            <OutcomeIcon outcome={o} size={24} />
           </div>
-        </section>
-      )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <span className="verdict-kicker">{OUTCOME_LABELS[o]}</span>
+            <h2>{HEADLINES[o]}</h2>
+            <p>{SUBLINES[o]}</p>
+          </div>
+        </div>
+        {(result.identity_label || (saved && result.assessment_id)) && (
+          <div className="verdict-meta">
+            {result.identity_label && <span>Checked: <strong>{result.identity_label}</strong></span>}
+            {saved && result.assessment_id && (
+              <span>
+                Saved to <Link to={`/history/${result.assessment_id}`}>your history</Link>
+                {result.evaluated_at && ` · ${formatDate(result.evaluated_at)}`}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
 
+      {/* Layer 2: Your Allergies */}
+      <section>
+        <h3 style={{ marginBottom: "0.65rem" }}>Your allergies</h3>
+        <AtAGlance items={result.your_allergens} />
+        <div>
+          <button type="button" className="small" aria-expanded={details} aria-controls="result-details" onClick={toggle}>
+            {details ? "Hide details" : "Show details: why, and the evidence"}
+          </button>
+        </div>
+        {details && (
+          <section id="result-details" aria-label="Details for each allergy">
+            <div className="allergen-list">
+              {result.your_allergens.map((a) => (
+                <AllergenCard key={a.code} a={a} />
+              ))}
+            </div>
+          </section>
+        )}
+      </section>
+
+      {/* Layer 3: Other Allergens */}
       {result.other_allergens.length > 0 && (
-        <section>
+        <section className="card">
           <h3>Other allergens found</h3>
-          <div className="chips">
+          <div className="chips" style={{ marginTop: "0.5rem" }}>
             {result.other_allergens.map((a) => (
               <span key={a.code} className={`badge o-${a.outcome}`}>
-                {a.name}: {a.outcome_label.toLowerCase()}
+                <OutcomeIcon outcome={a.outcome} size={13} />
+                <span>
+                  {a.name}: {a.outcome_label.toLowerCase()}
+                </span>
               </span>
             ))}
           </div>
         </section>
       )}
 
+      {/* Layer 4: Conflicting Information & Limitations */}
       {result.conflicts.length > 0 && (
-        <div className="alert warn">
-          <strong>Conflicting information</strong>
-          <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
+        <Alert kind="warn" title="Conflicting information">
+          <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
             {result.conflicts.map((c, i) => (
               <li key={c.id || i}>
                 {c.description}
                 {c.status === "unresolved" && <strong> Unresolved.</strong>}
-                {c.resolution && <div><small>How it was handled: {c.resolution}</small></div>}
+                {c.resolution && (
+                  <div>
+                    <small>How it was handled: {c.resolution}</small>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
-        </div>
+        </Alert>
       )}
 
       {result.limitations.length > 0 && (
         <section className="card">
           <h3>Limitations</h3>
-          <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+          <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.15rem" }}>
             {result.limitations.map((l, i) => (
               <li key={i}>{l}</li>
             ))}
@@ -363,20 +466,27 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
         </section>
       )}
 
+      {/* Layer 5: Explanation & Evidence Sources */}
       <details>
-        <summary>Explanation {result.explanation_source === "llm" && <small className="muted">(written by AI from the findings above)</small>}</summary>
+        <summary>
+          Plain-language explanation{" "}
+          {result.explanation_source === "llm" && <small className="muted">(written from the findings above)</small>}
+        </summary>
         <div className="explanation">{result.explanation}</div>
       </details>
 
       {result.sources.length > 0 && (
         <details>
-          <summary>Evidence sources ({result.sources.length})</summary>
+          <summary>Evidence and sources ({result.sources.length})</summary>
           <ul className="plain">
-            {result.sources.map((s) => <SourceItem key={s.id} s={s} />)}
+            {result.sources.map((s) => (
+              <SourceItem key={s.id} s={s} />
+            ))}
           </ul>
         </details>
       )}
 
+      {/* Layer 6: Technical Processing Details */}
       {result.trace && result.trace.length > 0 && (
         <TraceView trace={result.trace} duration={result.duration_ms} knowledgeVersion={result.knowledge_version} />
       )}

@@ -1,0 +1,129 @@
+/* ==========================================================================
+   AllergyGuard Design System Tokens
+   WCAG 2.2 AA compliant contrast, semantic allergen states, warm botanical
+   food-safety identity.
+   ========================================================================== */
+
+:root {
+  /* ---- Brand & Accent ---- */
+  --ag-primary: #124e3f;
+  --ag-primary-hover: #0d3b2f;
+  --ag-primary-active: #092c23;
+  --ag-primary-soft: #e6f2ee;
+  --ag-primary-border: #a7d3c5;
+
+  --ag-accent: #c26d3a;
+  --ag-accent-hover: #a8592b;
+  --ag-accent-soft: #fdf3ec;
+  --ag-accent-border: #ecc1a6;
+
+  /* ---- Surfaces & Neutrals ---- */
+  --ag-bg: #faf8f4;
+  --ag-surface: #ffffff;
+  --ag-surface-subtle: #f3efe8;
+  --ag-surface-hover: #ede8df;
+  --ag-border: #e2ddd3;
+  --ag-border-strong: #c8c0b2;
+
+  /* ---- Typography Colors ---- */
+  --ag-text: #18221e;
+  --ag-text-secondary: #43514b;
+  --ag-text-muted: #5c6963;
+  --ag-text-inverse: #ffffff;
+
+  /* ---- Focus & Interaction ---- */
+  --ag-focus: #0b57d0;
+  --ag-focus-ring: 0 0 0 3px rgba(11, 87, 208, 0.32);
+
+  /* ---- Semantic UI Feedback (non-allergen) ---- */
+  --ag-success-fg: #124e3f;
+  --ag-success-bg: #e6f2ee;
+  --ag-success-border: #9fd4c5;
+
+  --ag-warning-fg: #8a4500;
+  --ag-warning-bg: #fff8eb;
+  --ag-warning-border: #f5c26b;
+
+  --ag-error-fg: #9f1d18;
+  --ag-error-bg: #fef1f0;
+  --ag-error-border: #f49c96;
+
+  --ag-info-fg: #16428b;
+  --ag-info-bg: #eff6ff;
+  --ag-info-border: #93c5fd;
+
+  /* ---- Semantic Allergen Outcomes (NEVER color-only) ---- */
+  --ag-present-fg: #9f1d18;
+  --ag-present-bg: #fef1f0;
+  --ag-present-border: #f49c96;
+  --ag-present-bar: #c92a23;
+
+  --ag-cross-fg: #8a4500;
+  --ag-cross-bg: #fff8eb;
+  --ag-cross-border: #f5c26b;
+  --ag-cross-bar: #d97706;
+
+  --ag-unknown-fg: #334155;
+  --ag-unknown-bg: #f1f5f9;
+  --ag-unknown-border: #94a3b8;
+  --ag-unknown-bar: #64748b;
+
+  /* Calm Trust Blue — explicitly NOT green: absence in records is not a safety guarantee */
+  --ag-notlisted-fg: #16428b;
+  --ag-notlisted-bg: #eff6ff;
+  --ag-notlisted-border: #93c5fd;
+  --ag-notlisted-bar: #2563eb;
+
+  /* ---- Typography Scale ---- */
+  --ag-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ag-font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --ag-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ag-text-xs: 0.8125rem;   /* 13px - metadata only */
+  --ag-text-sm: 0.9375rem;   /* 15px - supporting text */
+  --ag-text-base: 1rem;      /* 16px - body */
+  --ag-text-lg: 1.125rem;    /* 18px - lead body */
+  --ag-text-xl: 1.3125rem;   /* 21px - card/section heading */
+  --ag-text-2xl: 1.625rem;   /* 26px - page heading */
+  --ag-text-3xl: 2.125rem;   /* 34px - hero display */
+
+  /* ---- Spacing Scale ---- */
+  --ag-space-1: 0.25rem;
+  --ag-space-2: 0.5rem;
+  --ag-space-3: 0.75rem;
+  --ag-space-4: 1rem;
+  --ag-space-5: 1.25rem;
+  --ag-space-6: 1.5rem;
+  --ag-space-8: 2rem;
+  --ag-space-10: 2.5rem;
+  --ag-space-12: 3rem;
+
+  /* ---- Radii ---- */
+  --ag-radius-sm: 8px;
+  --ag-radius-md: 12px;
+  --ag-radius-lg: 16px;
+  --ag-radius-xl: 22px;
+  --ag-radius-pill: 9999px;
+
+  /* ---- Shadows (restrained, tactile) ---- */
+  --ag-shadow-xs: 0 1px 2px rgba(24, 34, 30, 0.05);
+  --ag-shadow-sm: 0 2px 6px rgba(24, 34, 30, 0.06), 0 1px 2px rgba(24, 34, 30, 0.04);
+  --ag-shadow-md: 0 8px 24px rgba(24, 34, 30, 0.08), 0 2px 6px rgba(24, 34, 30, 0.04);
+
+  /* ---- Layout Widths ---- */
+  --ag-max-page: 1140px;
+  --ag-max-narrow: 760px;
+  --ag-max-dash: 1280px;
+
+  /* ---- Transitions ---- */
+  --ag-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ag-duration-fast: 140ms;
+  --ag-duration-base: 220ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ag-duration-fast: 0ms;
+    --ag-duration-base: 0ms;
+  }
+}

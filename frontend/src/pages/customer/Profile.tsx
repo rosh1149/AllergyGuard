@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import type { AllergyProfile, Feedback } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { AllergenPicker, type AllergySelection } from "../../components/AllergenPicker";
-import { ErrorAlert, Field, formatDate, Spinner } from "../../components/ui";
+import { FileTextIcon } from "../../components/Icons";
+import { Alert, EmptyState, ErrorAlert, Field, formatDate, Spinner } from "../../components/ui";
 
 export function ProfilePage() {
   const { user, refresh } = useAuth();
@@ -33,19 +35,44 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="page narrow">
-      <h1>Your allergies</h1>
-      <p className="muted">Every check you run uses this list.</p>
-      <div className="card">
+    <div className="page narrow stack">
+      <div>
+        <h1>Your allergies</h1>
+        <p className="muted" style={{ margin: 0 }}>
+          Every packaged food, restaurant, and ingredient check uses this list automatically.
+        </p>
+      </div>
+
+      <section className="card">
         <ErrorAlert error={error} />
-        {saved && <div className="alert success">Saved. Future checks will use your updated allergies.</div>}
-        <AllergenPicker value={sel} onChange={(v) => { setSel(v); setSaved(false); }} />
-        <button className="primary" style={{ marginTop: "1rem" }} onClick={save}
-          disabled={busy || (sel.allergen_codes.length === 0 && sel.custom_allergies.length === 0)}>
+        {saved && (
+          <Alert kind="success">Saved. Future checks will use your updated allergies.</Alert>
+        )}
+        <AllergenPicker
+          value={sel}
+          onChange={(v) => {
+            setSel(v);
+            setSaved(false);
+          }}
+        />
+        <button
+          type="button"
+          className="primary"
+          style={{ marginTop: "1.1rem" }}
+          onClick={save}
+          disabled={busy || (sel.allergen_codes.length === 0 && sel.custom_allergies.length === 0)}
+        >
           {busy ? "Saving…" : "Save allergies"}
         </button>
-      </div>
-      <p className="muted" style={{ marginTop: "1rem" }}>Signed in as {user?.email}</p>
+      </section>
+
+      <section className="card">
+        <h2>Account</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Signed in as <strong>{user?.full_name}</strong> ({user?.email})
+        </p>
+      </section>
+
       <YourData />
     </div>
   );
@@ -87,21 +114,37 @@ function YourData() {
   };
 
   return (
-    <section className="card" style={{ marginTop: "1.5rem" }}>
-      <h2>Your data</h2>
-      <p className="muted">We store your allergies, your saved checks and suggestions you send to restaurants. Photos are never stored.</p>
+    <section className="card">
+      <h2>Your data &amp; privacy</h2>
+      <p className="muted">
+        We store your allergies, saved checks, and suggestions you send to restaurants. Photos are never stored.
+      </p>
       <ErrorAlert error={error} />
       <div className="row">
-        <button onClick={download}>Download my data</button>
-        <button className="danger" onClick={() => setDeleting(!deleting)}>Delete my account</button>
+        <button type="button" onClick={download}>
+          Download my data
+        </button>
+        <button type="button" className="danger" onClick={() => setDeleting(!deleting)}>
+          {deleting ? "Cancel deletion" : "Delete my account"}
+        </button>
       </div>
       {deleting && (
-        <form onSubmit={remove} style={{ marginTop: "1rem" }}>
-          <p>This deletes your account, allergies and saved checks. Suggestions you already sent stay with the restaurant, without your name. This can't be undone.</p>
-          <Field label="Enter your password to confirm">
-            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        <form onSubmit={remove} style={{ marginTop: "1rem", paddingTop: "1rem", borderTop: "1px solid var(--ag-border)" }}>
+          <p>
+            This deletes your account, allergies, and saved checks. Suggestions you already sent stay with the restaurant without your name. This can&apos;t be undone.
+          </p>
+          <Field label="Enter your password to confirm" required>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
           </Field>
-          <button className="danger" disabled={busy || !password}>{busy ? "Deleting…" : "Permanently delete my account"}</button>
+          <button className="danger" disabled={busy || !password}>
+            {busy ? "Deleting…" : "Permanently delete my account"}
+          </button>
         </form>
       )}
     </section>
@@ -129,6 +172,7 @@ function ClarifyForm({ f, onDone }: { f: Feedback; onDone: () => void }) {
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
   const send = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -142,13 +186,21 @@ function ClarifyForm({ f, onDone }: { f: Feedback; onDone: () => void }) {
       setBusy(false);
     }
   };
+
   return (
-    <form onSubmit={send} style={{ marginTop: "0.5rem" }}>
+    <form onSubmit={send} style={{ marginTop: "0.75rem" }}>
       <ErrorAlert error={error} />
-      <Field label="Your answer">
-        <textarea required value={answer} onChange={(e) => setAnswer(e.target.value)} style={{ minHeight: 70 }} />
+      <Field label="Your answer" required>
+        <textarea
+          required
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value)}
+          style={{ minHeight: 80 }}
+        />
       </Field>
-      <button className="primary small" disabled={busy || !answer.trim()}>{busy ? "Sending…" : "Send answer"}</button>
+      <button className="primary small" disabled={busy || !answer.trim()}>
+        {busy ? "Sending…" : "Send answer"}
+      </button>
     </form>
   );
 }
@@ -156,41 +208,91 @@ function ClarifyForm({ f, onDone }: { f: Feedback; onDone: () => void }) {
 export function MyFeedbackPage() {
   const [items, setItems] = useState<Feedback[] | null>(null);
   const [error, setError] = useState<unknown>(null);
+
   const load = () => {
     api<Feedback[]>("/me/feedback").then(setItems).catch(setError);
   };
   useEffect(load, []);
+
   return (
-    <div className="page narrow">
-      <h1>Your suggestions</h1>
+    <div className="page narrow stack">
+      <div>
+        <h1>Your suggestions</h1>
+        <p className="muted" style={{ margin: 0 }}>
+          Track corrections you&apos;ve sent to restaurants and answer any follow-up questions from their kitchen team.
+        </p>
+      </div>
+
       <ErrorAlert error={error} />
       {!items && !error && <Spinner />}
-      {items?.length === 0 && <p className="muted">You haven't suggested any corrections yet.</p>}
+
+      {items?.length === 0 && (
+        <EmptyState
+          icon={<FileTextIcon size={24} />}
+          title="No suggestions sent yet"
+          description="When you check a restaurant dish and spot a missing ingredient or allergen, you can suggest a correction from the result page."
+          action={
+            <Link to="/check/restaurant" className="btn primary">
+              Check restaurant food
+            </Link>
+          }
+        />
+      )}
+
       {items?.map((f) => (
-        <div className="card" key={f.id}>
+        <article className="card" key={f.id}>
           <div className="spread">
             <strong>{f.menu_item_name}</strong>
-            <span className={`badge ${f.status === "confirmed" ? "ok" : f.status === "rejected" ? "neutral" : f.status === "clarification_requested" ? "o-POSSIBLE_CROSS_CONTACT" : "o-UNKNOWN"}`}>
+            <span
+              className={`badge ${
+                f.status === "confirmed"
+                  ? "ok"
+                  : f.status === "rejected"
+                    ? "neutral"
+                    : f.status === "clarification_requested"
+                      ? "o-POSSIBLE_CROSS_CONTACT"
+                      : "o-UNKNOWN"
+              }`}
+            >
               {STATUS_LABEL[f.status] ?? f.status}
             </span>
           </div>
-          <p style={{ margin: "0.3rem 0" }}>
+          <p style={{ margin: "0.4rem 0" }}>
             {TYPE_LABELS[f.suggestion_type]}
             {f.ingredient_name && `: ${f.ingredient_name}`}
             {f.allergen_code && ` (${f.allergen_code})`}
           </p>
-          {f.message && <p className="muted">"{f.message}"</p>}
+          {f.message && <p className="muted">&ldquo;{f.message}&rdquo;</p>}
           <small className="muted">Sent {formatDate(f.created_at)}</small>
+
           {f.clarification_request && (
-            <div className="qa">
-              <div><strong>The restaurant asks:</strong> {f.clarification_request}</div>
-              {f.clarification_response && <div><strong>You answered:</strong> {f.clarification_response}</div>}
+            <div className="card-subtle" style={{ marginTop: "0.75rem", padding: "0.85rem 1rem" }}>
+              <div>
+                <strong>The restaurant asks:</strong> {f.clarification_request}
+              </div>
+              {f.clarification_response && (
+                <div style={{ marginTop: "0.3rem" }}>
+                  <strong>You answered:</strong> {f.clarification_response}
+                </div>
+              )}
             </div>
           )}
+
           {f.status === "clarification_requested" && <ClarifyForm f={f} onDone={load} />}
-          {f.decision_note && f.status !== "clarification_requested" && <p style={{ marginTop: "0.4rem" }}><small>Restaurant note: {f.decision_note}</small></p>}
-          {f.resulting_version_number && <p style={{ margin: "0.3rem 0 0" }}><small className="ok-text">The restaurant updated its records (recipe v{f.resulting_version_number}).</small></p>}
-        </div>
+
+          {f.decision_note && f.status !== "clarification_requested" && (
+            <p style={{ marginTop: "0.5rem", marginBottom: 0 }}>
+              <small>Restaurant note: {f.decision_note}</small>
+            </p>
+          )}
+          {f.resulting_version_number && (
+            <p style={{ margin: "0.35rem 0 0" }}>
+              <small className="ok-text">
+                The restaurant updated its records (recipe v{f.resulting_version_number}).
+              </small>
+            </p>
+          )}
+        </article>
       ))}
     </div>
   );

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../api/client";
 import type { SuggestionType } from "../../api/types";
+import { Alert, ErrorAlert, Field } from "../../components/ui";
 import { useAllergens } from "../../components/useAllergens";
-import { ErrorAlert, Field } from "../../components/ui";
 
 const TYPES: { value: SuggestionType; label: string }[] = [
   { value: "missing_ingredient", label: "An ingredient is missing" },
@@ -14,7 +14,15 @@ const TYPES: { value: SuggestionType; label: string }[] = [
   { value: "other", label: "Something else" },
 ];
 
-export function FeedbackForm({ menuItemId, dishName, onDone }: { menuItemId: number; dishName: string; onDone: () => void }) {
+export function FeedbackForm({
+  menuItemId,
+  dishName,
+  onDone,
+}: {
+  menuItemId: number;
+  dishName: string;
+  onDone: () => void;
+}) {
   const { allergens } = useAllergens();
   const [type, setType] = useState<SuggestionType>("missing_ingredient");
   const [ingredient, setIngredient] = useState("");
@@ -53,10 +61,12 @@ export function FeedbackForm({ menuItemId, dishName, onDone }: { menuItemId: num
 
   if (sent) {
     return (
-      <div className="alert success">
+      <Alert kind="success">
         Thanks. Your suggestion was sent to the restaurant. It stays marked as unverified until their staff review it.{" "}
-        <button className="link" onClick={onDone}>Close</button>
-      </div>
+        <button type="button" className="link" onClick={onDone}>
+          Close
+        </button>
+      </Alert>
     );
   }
 
@@ -65,28 +75,46 @@ export function FeedbackForm({ menuItemId, dishName, onDone }: { menuItemId: num
       <h3>Suggest a correction for {dishName}</h3>
       <p className="muted">The restaurant reviews suggestions before changing its records.</p>
       <ErrorAlert error={error} />
-      <Field label="What's wrong?">
+      <Field label="What's wrong?" required>
         <select value={type} onChange={(e) => setType(e.target.value as SuggestionType)}>
-          {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          {TYPES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
         </select>
       </Field>
       {needsIngredient && (
-        <Field label="Ingredient"><input required value={ingredient} onChange={(e) => setIngredient(e.target.value)} /></Field>
+        <Field label="Ingredient" required>
+          <input required value={ingredient} onChange={(e) => setIngredient(e.target.value)} />
+        </Field>
       )}
       {needsAllergen && (
-        <Field label="Allergen">
+        <Field label="Allergen" required>
           <select required value={allergen} onChange={(e) => setAllergen(e.target.value)}>
             <option value="">Choose…</option>
-            {allergens.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
+            {allergens.map((a) => (
+              <option key={a.code} value={a.code}>
+                {a.name}
+              </option>
+            ))}
           </select>
         </Field>
       )}
-      <Field label={needsMessage ? "Details" : "Details (optional)"} hint={type === "outdated_recipe" ? "What has changed?" : undefined}>
+      <Field
+        label={needsMessage ? "Details" : "Details (optional)"}
+        required={needsMessage}
+        hint={type === "outdated_recipe" ? "What has changed?" : undefined}
+      >
         <textarea required={needsMessage} value={message} onChange={(e) => setMessage(e.target.value)} />
       </Field>
       <div className="row">
-        <button className="primary" disabled={busy}>{busy ? "Sending…" : "Send suggestion"}</button>
-        <button type="button" onClick={onDone}>Cancel</button>
+        <button className="primary" disabled={busy}>
+          {busy ? "Sending…" : "Send suggestion"}
+        </button>
+        <button type="button" onClick={onDone}>
+          Cancel
+        </button>
       </div>
     </form>
   );

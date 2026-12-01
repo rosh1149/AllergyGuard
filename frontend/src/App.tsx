@@ -1,9 +1,19 @@
 import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import type { UserRole } from "./api/types";
 import { useAuth } from "./auth/AuthContext";
+import { BrandShieldIcon } from "./components/Icons";
 import { Spinner } from "./components/ui";
 import { LoginPage, RestaurantSignupPage, SignupPage } from "./pages/Auth";
-import { AdminAuditPage, AdminLayout, AdminReviewPage, ManufacturerSitesPage, MonitoringPage, SourcesPage, TracesPage, UnresolvedPage } from "./pages/admin/AdminPages";
+import {
+  AdminAuditPage,
+  AdminLayout,
+  AdminReviewPage,
+  ManufacturerSitesPage,
+  MonitoringPage,
+  SourcesPage,
+  TracesPage,
+  UnresolvedPage,
+} from "./pages/admin/AdminPages";
 import { KnowledgePage } from "./pages/admin/KnowledgePage";
 import { HistoryDetailPage, HistoryPage } from "./pages/customer/History";
 import { HomePage } from "./pages/customer/Home";
@@ -25,11 +35,16 @@ export function homeFor(role: UserRole | undefined): string {
 function TopBar() {
   const { user, logout } = useAuth();
   const isCustomer = user?.role === "customer";
+  const initial = (user?.full_name?.trim()[0] ?? "A").toUpperCase();
+
   return (
     <header className="topbar">
       <div className="topbar-inner">
         <NavLink to={homeFor(user?.role)} className="brand">
-          <img src="/favicon.svg" alt="" /> AllergyGuard
+          <span className="brand-mark" aria-hidden="true">
+            <BrandShieldIcon size={20} />
+          </span>
+          <span>AllergyGuard</span>
         </NavLink>
         <nav className="nav" aria-label="Main">
           {isCustomer ? (
@@ -47,31 +62,67 @@ function TopBar() {
             <NavLink to="/dashboard">Restaurant dashboard</NavLink>
           )}
         </nav>
-        <div className="user">
-          <span>{user?.full_name}</span>
-          <button className="small" onClick={logout}>Sign out</button>
+        <div className="topbar-user">
+          <div className="user-pill" title={user?.email}>
+            <span className="user-avatar" aria-hidden="true">{initial}</span>
+            <span className="user-pill-name">{user?.full_name}</span>
+          </div>
+          <button type="button" className="small" onClick={logout}>
+            Sign out
+          </button>
         </div>
       </div>
     </header>
   );
 }
 
+function Footer() {
+  return (
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        <div>
+          <strong style={{ color: "var(--ag-text)" }}>AllergyGuard</strong> — Food allergen awareness &amp; evidence-based label checking.
+        </div>
+        <div>
+          Always verify ingredients and cross-contact risks with packaging or restaurant staff before eating.
+        </div>
+      </div>
+    </footer>
+  );
+}
+
 function RequireRole({ role }: { role: UserRole }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="page"><Spinner /></div>;
+  if (loading) {
+    return (
+      <div className="page">
+        <Spinner />
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
   return (
-    <>
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <TopBar />
-      <Outlet />
-    </>
+      <main id="main-content" className="app-main">
+        <Outlet />
+      </main>
+      <Footer />
+    </div>
   );
 }
 
 function GuestOnly() {
   const { user, loading } = useAuth();
-  if (loading) return <div className="page"><Spinner /></div>;
+  if (loading) {
+    return (
+      <div className="page">
+        <Spinner />
+      </div>
+    );
+  }
   if (user) return <Navigate to={homeFor(user.role)} replace />;
   return <Outlet />;
 }

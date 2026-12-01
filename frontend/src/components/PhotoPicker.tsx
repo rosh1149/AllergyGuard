@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { CameraIcon } from "./Icons";
 
 export function PhotoPicker({
   files,
@@ -11,39 +12,67 @@ export function PhotoPicker({
   max?: number;
   hint?: string;
 }) {
+  const [dragging, setDragging] = useState(false);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+
+  const addFiles = (incoming: File[]) => {
+    const valid = incoming.filter((f) => f.type.startsWith("image/"));
+    if (valid.length) {
+      onChange([...files, ...valid].slice(0, max));
+    }
+  };
+
+  const onDrop = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    addFiles(Array.from(e.dataTransfer.files ?? []));
+  };
 
   return (
     <div>
       <div className="photos">
         {files.map((f, i) => (
           <div className="photo" key={`${f.name}-${i}`}>
-            <img src={urls[i]} alt={`Photo ${i + 1}`} />
-            <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => onChange(files.filter((_, j) => j !== i))}>
+            <img src={urls[i]} alt={`Selected food photo ${i + 1}: ${f.name}`} />
+            <button
+              type="button"
+              aria-label={`Remove photo ${i + 1}`}
+              onClick={() => onChange(files.filter((_, j) => j !== i))}
+            >
               ×
             </button>
           </div>
         ))}
         {files.length < max && (
-          <label className="photo-add">
-            <span style={{ fontSize: "1.6rem" }}>＋</span>
-            Add photo
+          <label
+            className={`photo-add${dragging ? " dragging" : ""}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDrop}
+          >
+            <CameraIcon size={24} />
+            <span>Add or drop photo</span>
+            <small className="muted" style={{ fontWeight: 400, fontSize: "0.78rem" }}>
+              {files.length}/{max} · JPG, PNG, WebP
+            </small>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               capture="environment"
               multiple
               onChange={(e) => {
-                const picked = Array.from(e.target.files ?? []);
-                onChange([...files, ...picked].slice(0, max));
+                addFiles(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />
           </label>
         )}
       </div>
-      {hint && <small className="muted">{hint}</small>}
+      {hint && <small className="field-hint">{hint}</small>}
     </div>
   );
 }
