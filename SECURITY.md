@@ -45,6 +45,21 @@ All checks are enforced by the backend. The frontend only hides what a user cann
   - `DELETE /api/me`, with the customer's password, deletes the account, profile and assessments.
     Suggestions already sent to restaurants are kept without the customer's identity.
 
+## Customer location
+
+Location is optional and used only to tell restaurants with the same name apart.
+
+- The browser asks the customer's permission each time they press "Use my location". Refusing changes
+  nothing else: name search still works.
+- The position is sent in the body of `POST /api/public/restaurants/search`, never in a URL, so it cannot
+  appear in access logs or browser history.
+- The server uses it to rank results for that one request. It is **not stored**, **not logged**, not added
+  to any saved check, and not in the data export. The page keeps it in memory only (not in browser storage).
+- Results show a distance, never the restaurant's raw coordinates.
+- Restaurants set their own branch location (owners only), and can remove it.
+- `tests/test_location.py::test_customers_position_is_not_stored_or_logged` runs a search and a check
+  with distinctive coordinates and fails if they appear in logs, the history or the export.
+
 ## Other protections
 
 - **Passwords and tokens.** Passwords are hashed with bcrypt. Tokens are signed JWTs (HS256) that

@@ -39,6 +39,15 @@ What AllergyGuard does not do, what has not been shown yet, and what would close
 - Performance numbers come from one 4-core machine.
 - Rate limiting of the analysis endpoints is left to the reverse proxy.
 
+## Location
+
+- Restaurants must set their own branch location; a branch without one cannot be found by distance
+  (the owner's Branches page says so), but is still found by name.
+- Distance is in a straight line, not by road. Browser location can be several hundred metres off indoors.
+- Picking the right restaurant stays a customer decision: the app ranks and labels "Nearest" but does not
+  choose for them, because checking the wrong restaurant's records would give a wrong answer.
+- Location is personal data; a formal privacy notice is still needed before public use.
+
 ## Open design questions
 
 - H-S30: when two lists disagree and the conflict is unresolved, should an allergen shown by only one side

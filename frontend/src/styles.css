@@ -258,3 +258,5 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 @media (max-width: 640px) { td small { word-break: break-word; } }
 .cc-row { display: grid; grid-template-columns: 1.1fr 1.1fr 0.8fr 1fr 1fr 1.4fr auto; gap: 0.4rem; margin-bottom: 0.5rem; align-items: center; }
 @media (max-width: 900px) { .cc-row { grid-template-columns: 1fr 1fr; } .cc-row input { grid-column: 1 / -1; } }
+
+.location-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; }

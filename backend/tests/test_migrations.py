@@ -61,8 +61,10 @@ def test_every_migration_rolls_back_and_forward(mig_engine):
     reset_database(mig_engine)
     cfg = _cfg(mig_engine)
     command.upgrade(cfg, "head")
-    command.downgrade(cfg, "-1")
+    command.downgrade(cfg, "-1")  # 0003: branch coordinates
     assert current_revision(mig_engine) != head_revision()
+    assert {"latitude", "longitude"}.isdisjoint(c["name"] for c in inspect(mig_engine).get_columns("branches"))
+    command.downgrade(cfg, "-1")  # 0002: assessments index
     assert "ix_assessments_kind_created_at" not in {
         i["name"] for i in inspect(mig_engine).get_indexes("assessments")}
     command.downgrade(cfg, "base")  # all the way down: nothing of ours is left
@@ -105,6 +107,7 @@ def test_pre_alembic_database_is_adopted(mig_engine):
             conn.execute(text(f"ALTER TABLE {table} DROP COLUMN {column}"))
         conn.execute(text("DROP TABLE manufacturer_sites"))
         conn.execute(text("DROP INDEX ix_assessments_kind_created_at"))
+        conn.execute(text("ALTER TABLE branches DROP COLUMN latitude, DROP COLUMN longitude"))
         conn.execute(text("INSERT INTO allergens (code, name, description, is_major) "
                           "VALUES ('legacy', 'Legacy', '', false)"))
     assert current_revision(mig_engine) is None

@@ -2,6 +2,7 @@ import enum
 from datetime import datetime
 
 from sqlalchemy import (
+    Float,
     JSON,
     Boolean,
     DateTime,
@@ -95,6 +96,9 @@ class Branch(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200))
     address: Mapped[str] = mapped_column(String(300), default="")
     city: Mapped[str] = mapped_column(String(100), default="")
+    # Where the branch is, so customers can tell same-named restaurants apart. Set by the restaurant.
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     restaurant: Mapped[Restaurant] = relationship(back_populates="branches")

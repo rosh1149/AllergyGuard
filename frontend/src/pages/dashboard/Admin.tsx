@@ -3,11 +3,76 @@ import { api } from "../../api/client";
 import type { AuditEntry, Branch, Member, MembershipRole, Restaurant } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorAlert, Field, formatDate, Spinner } from "../../components/ui";
+import { LOCATION_MESSAGES, useDeviceLocation } from "../../components/useLocation";
 import { useDash } from "./context";
+
+/** Latitude/longitude as typed; both must be filled, or both empty. */
+function parseCoords(lat: string, lon: string): { latitude: number; longitude: number } | null | "invalid" {
+  if (!lat.trim() && !lon.trim()) return null;
+  const la = Number(lat), lo = Number(lon);
+  if (!lat.trim() || !lon.trim() || !Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return "invalid";
+  return { latitude: la, longitude: lo };
+}
+
+function LocationFields({ lat, lon, onChange }: { lat: string; lon: string; onChange: (lat: string, lon: string) => void }) {
+  const here = useDeviceLocation();
+  const use = async () => {
+    const c = await here.request();
+    if (c) onChange(c.latitude.toFixed(6), c.longitude.toFixed(6));
+  };
+  return (
+    <div>
+      <div className="grid-2">
+        <Field label="Latitude" hint="e.g. 12.9716"><input inputMode="decimal" aria-label="Latitude" value={lat} onChange={(e) => onChange(e.target.value, lon)} /></Field>
+        <Field label="Longitude" hint="e.g. 77.5946"><input inputMode="decimal" aria-label="Longitude" value={lon} onChange={(e) => onChange(lat, e.target.value)} /></Field>
+      </div>
+      <div className="row" style={{ gap: "0.6rem", flexWrap: "wrap", alignItems: "center", marginBottom: "0.8rem" }}>
+        <button type="button" className="small" disabled={here.status === "asking"} onClick={use}>
+          {here.status === "asking" ? "Finding this device…" : "Use this device's location"}
+        </button>
+        <small className="muted">Do this on a phone or laptop at the restaurant. Customers use it to tell branches with the same name apart.</small>
+      </div>
+      {(here.status === "denied" || here.status === "unavailable" || here.status === "error") && (
+        <div className="alert warn" role="status">{LOCATION_MESSAGES[here.status]}</div>
+      )}
+    </div>
+  );
+}
+
+function BranchLocation({ b, save }: { b: Branch; save: (c: { latitude: number | null; longitude: number | null }) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [lat, setLat] = useState(b.latitude != null ? String(b.latitude) : "");
+  const [lon, setLon] = useState(b.longitude != null ? String(b.longitude) : "");
+  const [err, setErr] = useState("");
+  const has = b.latitude != null && b.longitude != null;
+  return (
+    <div style={{ marginTop: "0.3rem" }}>
+      <small className={has ? "muted" : ""} style={has ? undefined : { color: "var(--cross-fg)" }}>
+        {has ? `Location: ${b.latitude!.toFixed(4)}, ${b.longitude!.toFixed(4)}` : "No location set: customers cannot find this branch by distance."}{" "}
+      </small>
+      <button type="button" className="link" onClick={() => setOpen(!open)}>{open ? "Close" : has ? "Change location" : "Set location"}</button>
+      {open && (
+        <div className="card" style={{ marginTop: "0.5rem" }}>
+          <LocationFields lat={lat} lon={lon} onChange={(a, o) => { setLat(a); setLon(o); setErr(""); }} />
+          {err && <div className="alert error" role="alert">{err}</div>}
+          <div className="row" style={{ gap: "0.5rem" }}>
+            <button type="button" className="small primary" onClick={async () => {
+              const c = parseCoords(lat, lon);
+              if (c === "invalid") return setErr("Enter both numbers: latitude between -90 and 90, longitude between -180 and 180.");
+              await save(c ?? { latitude: null, longitude: null });
+              setOpen(false);
+            }}>Save location</button>
+            {has && <button type="button" className="small danger" onClick={async () => { await save({ latitude: null, longitude: null }); setLat(""); setLon(""); setOpen(false); }}>Remove location</button>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function BranchesPage() {
   const { rid, dash, reload, isOwner } = useDash();
-  const [form, setForm] = useState({ name: "", address: "", city: "" });
+  const [form, setForm] = useState({ name: "", address: "", city: "", latitude: "", longitude: "" });
   const [error, setError] = useState<unknown>(null);
 
   const call = async (fn: () => Promise<unknown>) => {
@@ -28,7 +93,14 @@ export function BranchesPage() {
         <ul className="plain">
           {dash.branches.map((b: Branch) => (
             <li key={b.id} className="spread">
-              <span><strong>{b.name}</strong> <small className="muted">{[b.address, b.city].filter(Boolean).join(", ")}</small></span>
+              <span>
+                <strong>{b.name}</strong> <small className="muted">{[b.address, b.city].filter(Boolean).join(", ")}</small>
+                {isOwner ? (
+                  <BranchLocation b={b} save={(c) => call(() => api(`/restaurants/${rid}/branches/${b.id}`, { method: "PATCH", json: c }))} />
+                ) : (
+                  <div><small className="muted">{b.latitude != null ? "Location set" : "No location set"}</small></div>
+                )}
+              </span>
               <span className="row">
                 <span className={`badge ${b.is_active ? "ok" : "neutral"}`}>{b.is_active ? "Active" : "Inactive"}</span>
                 {isOwner && (
@@ -43,8 +115,10 @@ export function BranchesPage() {
       </div>
       {isOwner && (
         <form className="card" onSubmit={(e: FormEvent) => { e.preventDefault(); call(async () => {
-          await api(`/restaurants/${rid}/branches`, { method: "POST", json: form });
-          setForm({ name: "", address: "", city: "" });
+          const c = parseCoords(form.latitude, form.longitude);
+          if (c === "invalid") throw new Error("Enter both numbers for the location (latitude -90 to 90, longitude -180 to 180), or leave both empty.");
+          await api(`/restaurants/${rid}/branches`, { method: "POST", json: { name: form.name, address: form.address, city: form.city, ...(c ?? {}) } });
+          setForm({ name: "", address: "", city: "", latitude: "", longitude: "" });
         }); }}>
           <h2>Add a branch</h2>
           <div className="grid-2">
@@ -52,6 +126,7 @@ export function BranchesPage() {
             <Field label="City"><input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
           </div>
           <Field label="Address"><input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
+          <LocationFields lat={form.latitude} lon={form.longitude} onChange={(latitude, longitude) => setForm({ ...form, latitude, longitude })} />
           <button className="primary">Add branch</button>
         </form>
       )}

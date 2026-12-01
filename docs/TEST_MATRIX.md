@@ -34,6 +34,17 @@ Legend: **T** = pytest file::test, **B** = benchmark dataset (release gate), **E
 | Unresolved text kept, with reasons and candidates, and queued for review | T test_normalization::test_unresolved_text_is_preserved, test_stage1::test_unresolved_reasons_and_candidates, test_knowledge::test_unresolved_queue |
 | Knowledge changes: four-eyes approval, versioning, regression and safety gates | T test_knowledge::test_proposal_workflow_four_eyes_and_versioning, ::test_change_that_breaks_regression_cases_is_not_published, test_evaluation::test_knowledge_change_blocked_by_safety_benchmark, test_stage1::test_foodon_mapping_change_is_reviewed_and_logged |
 
+### Restaurant location
+
+| Requirement | Covered by |
+|---|---|
+| Same-named restaurants are told apart by distance; nearest first | T test_location::test_same_name_restaurants_are_told_apart_by_distance, ::test_branches_of_one_restaurant_are_ordered_by_distance; E browser run (same dish: Present at the near twin, Not listed at the far one) |
+| Distance maths and the search prefilter | T test_location::test_distance_math |
+| Branches without a location, inactive branches and restaurants are not returned | T test_location (2 tests) |
+| Positions and radii are validated; only owners set branch locations; locations can be removed | T test_location (validation, clearing, owner-only) |
+| The customer's position is not stored, logged, in a URL, or in the export | T test_location::test_customers_position_is_not_stored_or_logged, ::test_public_results_expose_distance_but_not_the_branch_coordinates; E checks the request is a POST and browser storage is empty |
+| Refusing location still works | E browser run (denied permission: message shown, name search works) |
+
 ## 3. Reasoning engine (plan stage 2)
 
 | Requirement | Covered by |

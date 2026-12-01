@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.models import (
     CrossContactKind,
@@ -38,17 +38,39 @@ class RestaurantUpdate(BaseModel):
     settings: dict | None = None
 
 
+def _both_or_neither(lat: float | None, lon: float | None) -> None:
+    if (lat is None) != (lon is None):
+        raise ValueError("Give both latitude and longitude, or neither.")
+
+
 class BranchIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     address: str = Field(default="", max_length=300)
     city: str = Field(default="", max_length=100)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def _coords(self):
+        _both_or_neither(self.latitude, self.longitude)
+        return self
 
 
 class BranchUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     address: str | None = Field(default=None, max_length=300)
     city: str | None = Field(default=None, max_length=100)
+    # Send both to set a location, both as null to clear it.
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def _coords(self):
+        _both_or_neither(self.latitude, self.longitude)
+        if ("latitude" in self.model_fields_set) != ("longitude" in self.model_fields_set):
+            raise ValueError("Give both latitude and longitude, or neither.")
+        return self
 
 
 class BranchOut(ORM):
@@ -56,6 +78,8 @@ class BranchOut(ORM):
     name: str
     address: str
     city: str
+    latitude: float | None = None
+    longitude: float | None = None
     is_active: bool
 
 

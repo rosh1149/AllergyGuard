@@ -207,6 +207,7 @@ export interface PublicBranch {
   name: string;
   city: string;
   address: string;
+  distance_km?: number | null;
 }
 
 export interface PublicRestaurant {
@@ -214,6 +215,7 @@ export interface PublicRestaurant {
   name: string;
   cuisine: string;
   branches: PublicBranch[];
+  nearest_km?: number | null;
 }
 
 export interface PublicMenuItem {
@@ -278,6 +280,8 @@ export interface Branch {
   name: string;
   address: string;
   city: string;
+  latitude?: number | null;
+  longitude?: number | null;
   is_active: boolean;
 }
 

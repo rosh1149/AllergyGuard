@@ -365,6 +365,10 @@ cd backend && python -m app.evaluation
 - **Check traces** for administrators (`/admin/traces`, `GET /api/admin/assessments`): timing and
   processing stages of recent checks, with no customer, ingredients or allergens shown.
 - **Test matrix**: `docs/TEST_MATRIX.md`.
+- **Restaurant location**: branches carry coordinates (set by the owner, "use this device's location"
+  or typed). Customers can press "Use my location" on the restaurant page to see same-named restaurants
+  ranked by distance. The position is sent in a request body, used for that search only, and never stored
+  or logged (`SECURITY.md`).
 - **Knowledge base screen** (`/admin/knowledge`): administrators propose new names, concepts, relations,
   allergen terms, regulatory entries and FoodOn mappings; a different administrator approves or rejects
   them, and a change that breaks the regression cases is refused with the reason shown. Unidentified

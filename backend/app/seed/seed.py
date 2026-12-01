@@ -140,7 +140,9 @@ def seed_demo(db: Session) -> None:
     db.add(restaurant)
     db.flush()
     db.add(RestaurantMembership(user_id=owner.id, restaurant_id=restaurant.id, role=MembershipRole.owner))
-    branch = Branch(restaurant_id=restaurant.id, name="Downtown", address="12 Market Street", city="Springfield")
+    # Demo coordinates (central Bengaluru) so the nearest-restaurant search can be tried.
+    branch = Branch(restaurant_id=restaurant.id, name="Downtown", address="12 Market Street", city="Springfield",
+                    latitude=12.9716, longitude=77.5946)
     db.add(branch)
     db.flush()
 

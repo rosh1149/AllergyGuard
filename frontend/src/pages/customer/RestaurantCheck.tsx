@@ -4,6 +4,7 @@ import type { PublicMenuItem, PublicRestaurant, RestaurantAnalysis } from "../..
 import { PhotoPicker } from "../../components/PhotoPicker";
 import { ResultView, StepsList } from "../../components/ResultView";
 import { ErrorAlert, Field, Spinner } from "../../components/ui";
+import { formatKm, LOCATION_MESSAGES, useDeviceLocation } from "../../components/useLocation";
 import { FeedbackForm } from "./FeedbackForm";
 
 type Mode = "registered" | "unregistered";
@@ -23,16 +24,32 @@ export function RestaurantCheckPage() {
   const [error, setError] = useState<unknown>(null);
   const [data, setData] = useState<RestaurantAnalysis | null>(null);
   const [showFeedback, setShowFeedback] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const here = useDeviceLocation();
+  const [radiusKm, setRadiusKm] = useState(25);
 
   useEffect(() => {
     if (mode !== "registered" || restaurant) return;
+    let stale = false;
     const t = setTimeout(() => {
-      api<PublicRestaurant[]>(`/public/restaurants?q=${encodeURIComponent(query)}`)
-        .then(setRestaurants)
-        .catch(setError);
+      setSearching(true);
+      // With a position the search is a POST, so the position is never part of a URL.
+      const call = here.coords
+        ? api<PublicRestaurant[]>("/public/restaurants/search", {
+            method: "POST",
+            json: { q: query, latitude: here.coords.latitude, longitude: here.coords.longitude, radius_km: radiusKm },
+          })
+        : api<PublicRestaurant[]>(`/public/restaurants?q=${encodeURIComponent(query)}`);
+      call
+        .then((r) => !stale && setRestaurants(r))
+        .catch((e) => !stale && setError(e))
+        .finally(() => !stale && setSearching(false));
     }, 250);
-    return () => clearTimeout(t);
-  }, [query, mode, restaurant]);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [query, mode, restaurant, here.coords, radiusKm]);
 
   useEffect(() => {
     setMenu([]);
@@ -121,7 +138,9 @@ export function RestaurantCheckPage() {
                   <select required value={branchId ?? ""} onChange={(e) => setBranchId(Number(e.target.value) || null)}>
                     <option value="">Choose a branch…</option>
                     {restaurant.branches.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}{b.city ? ` — ${b.city}` : ""}</option>
+                      <option key={b.id} value={b.id}>
+                        {b.name}{b.city ? ` — ${b.city}` : ""}{b.distance_km != null ? ` (${formatKm(b.distance_km)})` : ""}
+                      </option>
                     ))}
                   </select>
                 </Field>
@@ -139,26 +158,80 @@ export function RestaurantCheckPage() {
             </>
           ) : (
             <>
+              <div className="location-bar" role="group" aria-label="Location">
+                {here.status === "ok" ? (
+                  <>
+                    <span className="badge ok">Using your location</span>
+                    <small className="muted">
+                      Sorted by distance{here.coords?.accuracy ? ` (accurate to about ${Math.round(here.coords.accuracy)} m)` : ""}. Used only for this search; it is not saved.
+                    </small>
+                    <button type="button" className="small" onClick={here.clear}>Stop using my location</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="small primary" disabled={here.status === "asking"} onClick={() => here.request()}>
+                      {here.status === "asking" ? "Finding you…" : "Use my location"}
+                    </button>
+                    <small className="muted">Helps tell apart restaurants with the same name. Optional.</small>
+                  </>
+                )}
+              </div>
+              {(here.status === "denied" || here.status === "unavailable" || here.status === "error") && (
+                <div className="alert warn" role="status">{LOCATION_MESSAGES[here.status]}</div>
+              )}
               <Field label="Search restaurants">
                 <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Restaurant name" />
               </Field>
-              <ul className="plain">
-                {restaurants.map((r) => (
-                  <li key={r.id} className="spread">
-                    <span>
-                      <strong>{r.name}</strong>
-                      <small className="muted"> {r.cuisine} · {r.branches.map((b) => b.city || b.name).join(", ")}</small>
-                    </span>
-                    <button type="button" className="small" onClick={() => chooseRestaurant(r)}>Select</button>
-                  </li>
-                ))}
-                {restaurants.length === 0 && (
-                  <li className="muted">
-                    No registered restaurants found.{" "}
-                    <button type="button" className="link" onClick={() => setMode("unregistered")}>Check an unlisted restaurant</button>
-                  </li>
-                )}
-              </ul>
+              {searching && restaurants.length === 0 && <Spinner />}
+              {(() => {
+                const dupes = new Set(
+                  Object.entries(restaurants.reduce<Record<string, number>>((m, r) => ({ ...m, [r.name.toLowerCase()]: (m[r.name.toLowerCase()] ?? 0) + 1 }), {}))
+                    .filter(([, n]) => n > 1).map(([k]) => k),
+                );
+                return (
+                  <>
+                    {dupes.size > 0 && (
+                      <div className="alert info" role="status">
+                        More than one restaurant has this name. Check the address{here.coords ? " and distance" : ""} before you choose
+                        {!here.coords && ", or use your location to see which one is near you"}.
+                      </div>
+                    )}
+                    <ul className="plain">
+                      {restaurants.map((r, i) => (
+                        <li key={r.id} className="spread">
+                          <span>
+                            <strong>{r.name}</strong>
+                            {here.coords && i === 0 && r.nearest_km != null && <span className="badge ok" style={{ marginLeft: "0.4rem" }}>Nearest</span>}
+                            <small className="muted"> {r.cuisine}</small>
+                            <br />
+                            <small className="muted">
+                              {r.branches.map((b) => [b.name, b.address || b.city, b.distance_km != null ? formatKm(b.distance_km) : ""].filter(Boolean).join(", ")).join(" · ")}
+                            </small>
+                          </span>
+                          <button type="button" className="small" onClick={() => chooseRestaurant(r)}>Select</button>
+                        </li>
+                      ))}
+                      {here.coords && restaurants.length > 0 && (
+                        <li className="muted">
+                          <small>
+                            Showing restaurants within {radiusKm} km.{" "}
+                            {radiusKm < 100 && <button type="button" className="link" onClick={() => setRadiusKm(100)}>Look within 100 km</button>}{" "}
+                            <button type="button" className="link" onClick={here.clear}>Search by name only</button>
+                          </small>
+                        </li>
+                      )}
+                      {!searching && restaurants.length === 0 && (
+                        <li className="muted">
+                          {here.coords ? `No registered restaurants within ${radiusKm} km${query.trim() ? " match that name" : ""}.` : "No registered restaurants found."}{" "}
+                          {here.coords && radiusKm < 100 && <button type="button" className="link" onClick={() => setRadiusKm(100)}>Look within 100 km</button>}{" "}
+                          {here.coords && <button type="button" className="link" onClick={here.clear}>Search by name only</button>}{" "}
+                          <button type="button" className="link" onClick={() => setMode("unregistered")}>Check an unlisted restaurant</button>
+                        </li>
+                      )}
+                    </ul>
+                  </>
+                );
+              })()}
             </>
           )
         ) : (

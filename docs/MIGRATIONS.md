@@ -19,6 +19,7 @@ The database URL comes from `DATABASE_URL`, as for the application.
 |---|---|---|
 | 0001 | Baseline: every table, index and enum type as of the first Alembic release | Drops all of them |
 | 0002 | Index on `assessments (kind, created_at)` for the administrators' assessment lookup | Drops the index |
+| 0003 | `latitude` and `longitude` on `branches`, so customers can tell same-named restaurants apart by distance | Drops both columns |
 
 ## Starting points
 
