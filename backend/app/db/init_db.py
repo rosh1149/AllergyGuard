@@ -1,6 +1,7 @@
 from app.core.config import get_settings
 from app.db.migrate import migrate
 from app.db.session import SessionLocal, engine
+from app.seed.indian_seed import seed_indian_platform
 from app.seed.knowledge_seed import seed_knowledge
 from app.seed.seed import seed_allergens, seed_demo
 
@@ -12,5 +13,6 @@ def init_db() -> None:
     with SessionLocal() as db:
         seed_allergens(db)
         seed_knowledge(db)
+        seed_indian_platform(db)
         if get_settings().seed_demo_data:
             seed_demo(db)

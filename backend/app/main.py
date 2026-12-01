@@ -13,6 +13,7 @@ from app.api.routes import (
     auth,
     feedback,
     history,
+    indian_platform,
     knowledge,
     packaged,
     profile,
@@ -65,6 +66,7 @@ app.include_router(review.restaurant_router, prefix=API)
 app.include_router(review.sources_router, prefix=API)
 app.include_router(admin.router, prefix=API)
 app.include_router(account.router, prefix=API)
+app.include_router(indian_platform.router, prefix=API)
 
 
 @app.get(f"{API}/health", tags=["health"])

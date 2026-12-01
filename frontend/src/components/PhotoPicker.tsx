@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useI18n } from "../i18n/I18nContext";
 import { CameraIcon } from "./Icons";
 
 export function PhotoPicker({
@@ -12,6 +13,7 @@ export function PhotoPicker({
   max?: number;
   hint?: string;
 }) {
+  const { t } = useI18n();
   const [dragging, setDragging] = useState(false);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -55,7 +57,7 @@ export function PhotoPicker({
             onDrop={onDrop}
           >
             <CameraIcon size={24} />
-            <span>Add or drop photo</span>
+            <span>{t("addOrDropPhoto")}</span>
             <small className="muted" style={{ fontWeight: 400, fontSize: "0.78rem" }}>
               {files.length}/{max} · JPG, PNG, WebP
             </small>

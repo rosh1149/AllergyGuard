@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useI18n } from "../i18n/I18nContext";
 import { SearchIcon } from "./Icons";
 import { useAllergens } from "./useAllergens";
 
@@ -15,6 +16,7 @@ export function AllergenPicker({
   onChange: (v: AllergySelection) => void;
 }) {
   const { allergens } = useAllergens();
+  const { t } = useI18n();
   const [custom, setCustom] = useState("");
   const [filter, setFilter] = useState("");
 
@@ -66,26 +68,26 @@ export function AllergenPicker({
             type="search"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter common allergens…"
-            aria-label="Filter common allergens"
+            placeholder={t("filterAllergensPlaceholder")}
+            aria-label={t("filterAllergensPlaceholder")}
             style={{ paddingLeft: "2.25rem" }}
           />
         </div>
         {totalSelected > 0 && (
           <div className="row" style={{ gap: "0.5rem" }}>
-            <span className="chip primary">{totalSelected} selected</span>
+            <span className="chip primary">{t("selectedCount", { count: totalSelected })}</span>
             <button
               type="button"
               className="small"
               onClick={() => onChange({ allergen_codes: [], custom_allergies: [] })}
             >
-              Clear all
+              {t("clearAllBtn")}
             </button>
           </div>
         )}
       </div>
 
-      <div className="checkgrid" role="group" aria-label="Common allergens">
+      <div className="checkgrid" role="group" aria-label={t("yourAllergiesHeading")}>
         {filtered.map((a) => (
           <label key={a.code} className="check" title={a.description}>
             <input
@@ -100,16 +102,16 @@ export function AllergenPicker({
 
       {filtered.length === 0 && (
         <p className="muted" style={{ fontSize: "0.92rem" }}>
-          No common allergen matches “{filter}”. You can add it below as a custom allergy.
+          {t("noAllergenMatch", { query: filter })}
         </p>
       )}
 
       <div style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--ag-border)" }}>
         <label htmlFor="ag-custom-allergy" style={{ display: "block", fontWeight: 600, fontSize: "0.94rem" }}>
-          Other allergies or ingredients to avoid
+          {t("otherAllergiesLabel")}
         </label>
         <small className="muted" style={{ display: "block", marginBottom: "0.45rem" }}>
-          Add specific foods not listed above (for example: kiwi, chickpea, or mustard).
+          {t("otherAllergiesHint")}
         </small>
         <div className="row">
           <input
@@ -126,7 +128,7 @@ export function AllergenPicker({
             style={{ flex: 1, minWidth: 180 }}
           />
           <button type="button" onClick={addCustom}>
-            Add
+            {t("add")}
           </button>
         </div>
         {value.custom_allergies.length > 0 && (

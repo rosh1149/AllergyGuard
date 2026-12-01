@@ -13,6 +13,7 @@ All checks are enforced by the backend. The frontend only hides what a user cann
 | Public restaurant directory and menus | Any signed-in user. Names, categories and descriptions only, never recipes | Restaurant owners and managers |
 | Restaurant review queue (dish matches) | Members of that restaurant | Owners and managers |
 | Knowledge base, platform review queue, metrics, source health, admin audit | Administrators | Administrators (knowledge changes need a second administrator) |
+| Published decision matrix (`/api/knowledge/decision-matrix`) | Anyone (public engine policy, no user or restaurant data) | Code and configuration only |
 
 - **Tenant isolation.** Every `/api/restaurants/{restaurant_id}/...` route resolves the caller's
   membership of that restaurant before doing anything else. Other restaurants, customers and

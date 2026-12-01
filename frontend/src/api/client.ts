@@ -1,4 +1,5 @@
 const TOKEN_KEY = "allergyguard.token";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;
@@ -61,7 +62,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   }
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { ...init, headers, body });
+    res = await fetch(`${API_BASE}/api${path}`, { ...init, headers, body });
   } catch {
     throw new ApiError(0, "Can't reach the server. Check your connection.");
   }

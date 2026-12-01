@@ -43,11 +43,29 @@ def test_engine_sets_derive_from_policy_table():
 
 
 def test_decision_matrix_endpoint(client):
-    m = client.get("/api/knowledge/decision-matrix", headers=new_customer(client)).json()
+    anon = client.get("/api/knowledge/decision-matrix")
+    assert anon.status_code == 200
+    m = anon.json()
     types = {s["type"]: s for s in m["sources"]}
     assert types["restaurant_verified"]["supports_absence"] and not types["customer_suggestion"]["shows_present"]
     assert "R5.not_listed_verified" in m["outcome_rules"] and len(m["absence_conditions"]) >= 9
     assert m["thresholds"]["min_identity_confidence"] == 0.7 and "safe" in m["never"]
+
+    # Authenticated access continues to work and returns the same public policy
+    cust = new_customer(client)
+    authed = client.get("/api/knowledge/decision-matrix", headers=cust)
+    assert authed.status_code == 200
+    assert authed.json() == m
+
+    # No private or user-specific fields are exposed
+    text_lower = anon.text.lower()
+    for sensitive in ("email", "password", "allergy_profile", "customer_id", "members"):
+        assert sensitive not in text_lower
+
+    # Other knowledge endpoints remain protected
+    assert client.get("/api/knowledge/regulatory").status_code == 401
+    assert client.get("/api/knowledge/summary").status_code == 401
+    assert client.get("/api/knowledge/summary", headers=cust).status_code == 403
 
 
 # ---- unverified knowledge only raises possibilities ----

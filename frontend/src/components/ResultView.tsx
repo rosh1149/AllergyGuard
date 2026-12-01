@@ -1,23 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { AllergenAssessment, AnalysisResult, EvidenceRef, Outcome, SourceSummary, StageRecord, Step } from "../api/types";
+import { useI18n } from "../i18n/I18nContext";
 import { OutcomeIcon } from "./Icons";
-import { Alert, formatDate, OUTCOME_LABELS, OutcomeBadge } from "./ui";
-
-const HEADLINES: Record<Outcome, string> = {
-  PRESENT: "Contains one or more of your allergens",
-  POSSIBLE_CROSS_CONTACT: "Possible cross-contact with your allergens",
-  UNKNOWN: "Not enough reliable information",
-  NOT_LISTED_IN_VERIFIED_RECORDS: "Your allergens were not found in the verified records",
-};
-
-const SUBLINES: Record<Outcome, string> = {
-  PRESENT: "Avoid this item unless staff or the manufacturer confirm a dedicated allergen-free preparation.",
-  POSSIBLE_CROSS_CONTACT: "This item may come into contact with an allergen during preparation, cooking, or manufacturing.",
-  UNKNOWN: "Some of your allergens could not be confirmed. Treat this item as unconfirmed and verify the label or ask staff.",
-  NOT_LISTED_IN_VERIFIED_RECORDS:
-    "Important: This is not a guarantee that allergens are absent. Recipes, suppliers, and labels can change.",
-};
+import { Alert, OutcomeBadge } from "./ui";
 
 export const BASIS_LABELS: Record<string, string> = {
   direct_ingredient: "Listed ingredient",
@@ -112,13 +98,14 @@ const CROSS_CONTACT: Record<string, string> = {
 };
 
 function AllergenCard({ a }: { a: AllergenAssessment }) {
+  const { t } = useI18n();
   const rules = a.rules ?? [];
   return (
     <article className={`allergen-card o-${a.outcome}`}>
       <div className="spread">
         <strong>
           {a.name}
-          {a.is_custom && <small className="muted"> (your custom allergy)</small>}
+          {a.is_custom && <small className="muted"> {t("customAllergyTag")}</small>}
         </strong>
         <OutcomeBadge outcome={a.outcome} />
       </div>
@@ -134,7 +121,7 @@ function AllergenCard({ a }: { a: AllergenAssessment }) {
       )}
       {(a.evidence.length > 0 || rules.length > 0) && (
         <details className="inner">
-          <summary>Why: evidence and rules</summary>
+          <summary>{t("whyEvidenceSummary")}</summary>
           {a.basis && a.basis.length > 0 && (
             <div className="chips" style={{ marginBottom: "0.5rem" }}>
               {[...new Set(a.basis)].map((b) => (
@@ -248,10 +235,11 @@ export function TraceView({
   duration?: number | null;
   knowledgeVersion?: number;
 }) {
+  const { t } = useI18n();
   return (
     <details>
       <summary>
-        Technical processing details
+        {t("technicalDetailsSummary")}
         {duration != null && <small className="muted"> · {duration} ms</small>}
       </summary>
       <div className="table-wrap">
@@ -297,12 +285,6 @@ export function TraceView({
 
 // ---- the short answer: one line per allergy the customer listed ----
 
-const GLANCE_LABEL: Record<Outcome, string> = {
-  PRESENT: "Found",
-  POSSIBLE_CROSS_CONTACT: "May be there",
-  UNKNOWN: "Can't tell",
-  NOT_LISTED_IN_VERIFIED_RECORDS: "Not found",
-};
 const SEVERITY: Outcome[] = ["PRESENT", "POSSIBLE_CROSS_CONTACT", "UNKNOWN", "NOT_LISTED_IN_VERIFIED_RECORDS"];
 
 function shorten(t: string, n = 80): string {
@@ -334,15 +316,15 @@ export function glanceText(a: AllergenAssessment): string {
 }
 
 function AtAGlance({ items }: { items: AllergenAssessment[] }) {
+  const { t } = useI18n();
   const sorted = [...items].sort((a, b) => SEVERITY.indexOf(a.outcome) - SEVERITY.indexOf(b.outcome));
   return (
-    <section aria-label="Your allergies at a glance">
-      <h3>Your allergies</h3>
+    <section aria-label={t("yourAllergiesSection")}>
       <ul className="glance-list">
         {sorted.map((a) => (
           <li key={a.code} className={`glance-row o-${a.outcome}`}>
-            <span className="glance-name">{a.name}{a.is_custom && <small> (custom)</small>}</span>
-            <span className="glance-label">{GLANCE_LABEL[a.outcome]}</span>
+            <span className="glance-name">{a.name}{a.is_custom && <small> {t("customAllergyTag")}</small>}</span>
+            <span className="glance-label">{t(`outcome_${a.outcome}`)}</span>
             <span className="glance-what">{glanceText(a)}</span>
           </li>
         ))}
@@ -361,6 +343,7 @@ function readDetailsPref(): boolean {
 }
 
 export function ResultView({ result, saved = true }: { result: AnalysisResult; saved?: boolean }) {
+  const { t, formatDate } = useI18n();
   const o = result.overall_outcome;
   const [details, setDetails] = useState(readDetailsPref);
   const toggle = () => {
@@ -381,35 +364,47 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
             <OutcomeIcon outcome={o} size={24} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <span className="verdict-kicker">{OUTCOME_LABELS[o]}</span>
-            <h2>{HEADLINES[o]}</h2>
-            <p>{SUBLINES[o]}</p>
+            <span className="verdict-kicker">{t(`outcome_${o}`)}</span>
+            <h2>{t(`verdictHeadline_${o}`)}</h2>
+            <p>{t(`verdictSubline_${o}`)}</p>
           </div>
         </div>
         {(result.identity_label || (saved && result.assessment_id)) && (
           <div className="verdict-meta">
-            {result.identity_label && <span>Checked: <strong>{result.identity_label}</strong></span>}
+            {result.identity_label && <span>{t("checkedLabel")} <strong>{result.identity_label}</strong></span>}
             {saved && result.assessment_id && (
               <span>
-                Saved to <Link to={`/history/${result.assessment_id}`}>your history</Link>
+                {t("savedToHistory")} <Link to={`/history/${result.assessment_id}`}>{t("yourHistoryLink")}</Link>
                 {result.evaluated_at && ` · ${formatDate(result.evaluated_at)}`}
               </span>
             )}
           </div>
         )}
+        <div className="verdict-meta" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontWeight: 600 }}>
+            {o === "PRESENT"
+              ? "Next step: Avoid this item or confirm an allergen-free alternative with staff/manufacturer."
+              : o === "POSSIBLE_CROSS_CONTACT"
+                ? "Next step: Ask staff or check the package for shared-equipment warnings."
+                : o === "UNKNOWN"
+                  ? "Next step: Check the physical ingredients label or ask restaurant staff before eating."
+                  : "Next step: Always double-check the physical package or confirm with staff."}
+          </span>
+          <Link to="/guide" style={{ fontSize: "0.86rem", fontWeight: 600 }}>{t("navGuide")}</Link>
+        </div>
       </div>
 
       {/* Layer 2: Your Allergies */}
-      <section>
-        <h3 style={{ marginBottom: "0.65rem" }}>Your allergies</h3>
+      <section className="stack-sm">
+        <h3 style={{ marginBottom: "0.4rem" }}>{t("yourAllergiesSection")}</h3>
         <AtAGlance items={result.your_allergens} />
         <div>
           <button type="button" className="small" aria-expanded={details} aria-controls="result-details" onClick={toggle}>
-            {details ? "Hide details" : "Show details: why, and the evidence"}
+            {details ? t("hide") : t("whyEvidenceSummary")}
           </button>
         </div>
         {details && (
-          <section id="result-details" aria-label="Details for each allergy">
+          <section id="result-details" aria-label={t("yourAllergiesSection")}>
             <div className="allergen-list">
               {result.your_allergens.map((a) => (
                 <AllergenCard key={a.code} a={a} />
@@ -422,13 +417,13 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
       {/* Layer 3: Other Allergens */}
       {result.other_allergens.length > 0 && (
         <section className="card">
-          <h3>Other allergens found</h3>
+          <h3>{t("otherAllergensSection")}</h3>
           <div className="chips" style={{ marginTop: "0.5rem" }}>
             {result.other_allergens.map((a) => (
               <span key={a.code} className={`badge o-${a.outcome}`}>
                 <OutcomeIcon outcome={a.outcome} size={13} />
                 <span>
-                  {a.name}: {a.outcome_label.toLowerCase()}
+                  {a.name}: {t(`outcome_${a.outcome}`).toLowerCase()}
                 </span>
               </span>
             ))}
@@ -438,7 +433,7 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
 
       {/* Layer 4: Conflicting Information & Limitations */}
       {result.conflicts.length > 0 && (
-        <Alert kind="warn" title="Conflicting information">
+        <Alert kind="warn" title={t("conflictingInfoTitle")}>
           <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
             {result.conflicts.map((c, i) => (
               <li key={c.id || i}>
@@ -446,7 +441,7 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
                 {c.status === "unresolved" && <strong> Unresolved.</strong>}
                 {c.resolution && (
                   <div>
-                    <small>How it was handled: {c.resolution}</small>
+                    <small>{t("howHandled")} {c.resolution}</small>
                   </div>
                 )}
               </li>
@@ -457,7 +452,7 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
 
       {result.limitations.length > 0 && (
         <section className="card">
-          <h3>Limitations</h3>
+          <h3>{t("limitationsTitle")}</h3>
           <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.15rem" }}>
             {result.limitations.map((l, i) => (
               <li key={i}>{l}</li>
@@ -469,15 +464,15 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
       {/* Layer 5: Explanation & Evidence Sources */}
       <details>
         <summary>
-          Plain-language explanation{" "}
-          {result.explanation_source === "llm" && <small className="muted">(written from the findings above)</small>}
+          {t("explanationSummary")}{" "}
+          {result.explanation_source === "llm" && <small className="muted">{t("explanationAiNote")}</small>}
         </summary>
         <div className="explanation">{result.explanation}</div>
       </details>
 
       {result.sources.length > 0 && (
         <details>
-          <summary>Evidence and sources ({result.sources.length})</summary>
+          <summary>{t("sourcesSummary")} ({result.sources.length})</summary>
           <ul className="plain">
             {result.sources.map((s) => (
               <SourceItem key={s.id} s={s} />
@@ -497,9 +492,10 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
 }
 
 export function StepsList({ steps }: { steps: Step[] }) {
+  const { t } = useI18n();
   return (
     <details>
-      <summary>How this was checked</summary>
+      <summary>{t("howCheckedSummary")}</summary>
       <ul className="plain">
         {steps.map((s, i) => (
           <li key={i} className="spread">

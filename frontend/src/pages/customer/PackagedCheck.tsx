@@ -1,13 +1,16 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import type { PackagedAnalysis } from "../../api/types";
 import { ArrowLeftIcon } from "../../components/Icons";
 import { PhotoPicker } from "../../components/PhotoPicker";
 import { ResultView, StepsList } from "../../components/ResultView";
 import { ErrorAlert, Field, Spinner } from "../../components/ui";
+import { useI18n } from "../../i18n/I18nContext";
 
 export function PackagedCheckPage() {
+  const { t } = useI18n();
+  const nav = useNavigate();
   const [photos, setPhotos] = useState<File[]>([]);
   const [barcode, setBarcode] = useState("");
   const [productName, setProductName] = useState("");
@@ -22,7 +25,7 @@ export function PackagedCheckPage() {
 
   const run = async (code: string) => {
     if (!photos.length && !code.trim() && !productName.trim()) {
-      setError(new Error("Add a photo, or enter a barcode or product name."));
+      setError(new Error(t("packagedNeedInput")));
       return;
     }
     const fd = new FormData();
@@ -45,11 +48,11 @@ export function PackagedCheckPage() {
     <div className="page narrow stack">
       <div>
         <Link to="/" className="back-link">
-          <ArrowLeftIcon size={16} /> Back to home
+          <ArrowLeftIcon size={16} /> {t("backToHome")}
         </Link>
-        <h1>Check packaged food</h1>
+        <h1>{t("packagedTitle")}</h1>
         <p className="muted" style={{ margin: 0 }}>
-          Add a clear photo of the ingredients list, or enter the product barcode or name.
+          {t("packagedSubtitle")}
         </p>
       </div>
 
@@ -59,22 +62,17 @@ export function PackagedCheckPage() {
           alt="Example of holding a food package in bright, even light so the ingredients panel is sharp and readable"
         />
         <div>
-          <strong style={{ display: "block", marginBottom: "0.2rem" }}>Tips for a clear label photo</strong>
-          <small className="muted">
-            Hold the camera steady in bright light, keep the ingredients panel flat, and include any “Contains” or “May contain” lines.
-          </small>
+          <strong style={{ display: "block", marginBottom: "0.2rem" }}>{t("photoTipsTitle")}</strong>
+          <small className="muted">{t("photoTipsBody")}</small>
         </div>
       </div>
 
       <form className="card" onSubmit={submit}>
-        <Field
-          label="Step 1: Product &amp; ingredients photos"
-          hint="Best results: one photo of the front and one clear photo of the ingredients panel."
-        >
+        <Field label={t("step1PhotosLabel")} hint={t("step1PhotosHint")}>
           <PhotoPicker files={photos} onChange={setPhotos} />
         </Field>
         <div className="grid-2">
-          <Field label="Step 2: Barcode (optional)" hint="Usually 8–13 digits below the barcode lines.">
+          <Field label={t("step2BarcodeLabel")} hint={t("step2BarcodeHint")}>
             <input
               inputMode="numeric"
               value={barcode}
@@ -82,20 +80,20 @@ export function PackagedCheckPage() {
               placeholder="e.g. 5000159407236"
             />
           </Field>
-          <Field label="Product name (optional)" hint="Helpful if there is no barcode.">
+          <Field label={t("productNameOptionalLabel")} hint={t("productNameOptionalHint")}>
             <input
               value={productName}
               onChange={(e) => setProductName(e.target.value)}
-              placeholder="Brand and product"
+              placeholder={t("productNamePlaceholder")}
             />
           </Field>
         </div>
         <button className="primary block" disabled={busy}>
-          {busy ? "Checking product…" : "Check this product"}
+          {busy ? t("checkingProductBtn") : t("checkProductBtn")}
         </button>
       </form>
 
-      {busy && <Spinner label="Reading the label, looking up the product, and checking your allergies…" />}
+      {busy && <Spinner label={t("packagedBusy")} />}
       <ErrorAlert error={error} />
 
       {data && (
@@ -108,13 +106,13 @@ export function PackagedCheckPage() {
                   {data.product.quantity && <span className="muted"> · {data.product.quantity}</span>}
                   <div>
                     <small className="muted">
-                      Identified by {data.product.identification_method.replace(/_/g, " ")}
-                      {data.product.barcode && ` · barcode ${data.product.barcode}`}
+                      {data.product.identification_method.replace(/_/g, " ")}
+                      {data.product.barcode && ` · ${data.product.barcode}`}
                     </small>
                   </div>
                 </div>
                 <span className={`badge ${data.product.confident ? "ok" : "o-UNKNOWN"}`}>
-                  {data.product.confident ? "Confident match" : "Possible match"}
+                  {data.product.confident ? t("confidentMatch") : t("possibleMatch")}
                 </span>
               </div>
             </div>
@@ -122,10 +120,8 @@ export function PackagedCheckPage() {
 
           {data.needs_confirmation && data.product_candidates && data.product_candidates.length > 0 && (
             <div className="card">
-              <h3>Which product is it?</h3>
-              <p className="muted">
-                Several products match. Until you choose, the product database isn&apos;t treated as reliable.
-              </p>
+              <h3>{t("whichProductTitle")}</h3>
+              <p className="muted">{t("whichProductDesc")}</p>
               <div className="row">
                 {data.product_candidates.map((c) => (
                   <button
@@ -148,11 +144,45 @@ export function PackagedCheckPage() {
 
           {data.label.ingredients_found && (
             <details>
-              <summary>Ingredient text read from your photo</summary>
+              <summary>{t("ocrTextSummary")}</summary>
               <p className="mono">{data.label.ingredients_text}</p>
-              <small className="muted">Reading confidence: {Math.round(data.label.confidence * 100)}%</small>
+              <div className="spread" style={{ marginTop: "0.5rem" }}>
+                <small className="muted">
+                  {t("readingConfidence")} {Math.round(data.label.confidence * 100)}%
+                </small>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() =>
+                    nav("/check/text", {
+                      state: {
+                        product_name: data.product?.name ?? productName,
+                        ingredients_text: data.label.ingredients_text,
+                      },
+                    })
+                  }
+                >
+                  Edit extracted text &amp; re-check
+                </button>
+              </div>
             </details>
           )}
+
+          <div className="row">
+            <button
+              type="button"
+              className="small"
+              onClick={() => {
+                setPhotos([]);
+                setBarcode("");
+                setProductName("");
+                setData(null);
+                setError(null);
+              }}
+            >
+              Clear &amp; check another product
+            </button>
+          </div>
 
           <StepsList steps={data.steps} />
         </div>

@@ -10,11 +10,15 @@ needed at this scale.
 from __future__ import annotations
 
 import os
-import resource
 import threading
 import time
 from collections import deque
 from contextlib import contextmanager
+
+try:
+    import resource
+except ImportError:  # Windows / non-POSIX platforms lack the `resource` module
+    resource = None  # type: ignore[assignment]
 
 from fastapi import HTTPException, status
 
@@ -92,23 +96,33 @@ def _rss_mb() -> float | None:
 
 def process_stats() -> dict:
     """CPU and memory of this server process (and of the OCR processes it has run)."""
-    me = resource.getrusage(resource.RUSAGE_SELF)
-    kids = resource.getrusage(resource.RUSAGE_CHILDREN)
     uptime = time.time() - _started
-    cpu = me.ru_utime + me.ru_stime
+    if resource is not None:
+        me = resource.getrusage(resource.RUSAGE_SELF)
+        kids = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = me.ru_utime + me.ru_stime
+        cpu_seconds: float | None = round(cpu, 1)
+        cpu_seconds_ocr: float | None = round(kids.ru_utime + kids.ru_stime, 1)
+        cpu_average_share: float | None = round(cpu / uptime, 3) if uptime > 0 else None  # 1.0 = one core busy
+        memory_peak_rss_mb: float | None = round(me.ru_maxrss / 1024, 1)  # ru_maxrss is in KiB on Linux
+    else:
+        cpu_seconds = None
+        cpu_seconds_ocr = None
+        cpu_average_share = None
+        memory_peak_rss_mb = None
     try:
         load = [round(x, 2) for x in os.getloadavg()]
-    except OSError:
+    except (OSError, AttributeError):
         load = None
     return {
         "pid": os.getpid(),
         "uptime_s": round(uptime),
         "cpu_count": os.cpu_count(),
-        "cpu_seconds": round(cpu, 1),
-        "cpu_seconds_ocr_processes": round(kids.ru_utime + kids.ru_stime, 1),
-        "cpu_average_share": round(cpu / uptime, 3) if uptime > 0 else None,  # 1.0 = one core busy
+        "cpu_seconds": cpu_seconds,
+        "cpu_seconds_ocr_processes": cpu_seconds_ocr,
+        "cpu_average_share": cpu_average_share,
         "load_average": load,
         "memory_rss_mb": _rss_mb(),
-        "memory_peak_rss_mb": round(me.ru_maxrss / 1024, 1),  # ru_maxrss is in KiB on Linux
+        "memory_peak_rss_mb": memory_peak_rss_mb,
         "threads": threading.active_count(),
     }

@@ -1,20 +1,46 @@
-import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import type { UserRole } from "./api/types";
 import { useAuth } from "./auth/AuthContext";
-import { BrandShieldIcon } from "./components/Icons";
+import {
+  BookOpenIcon,
+  BrandShieldIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CompassIcon,
+  HeartShieldIcon,
+  HomeIcon,
+  IdCardIcon,
+  LogOutIcon,
+  MenuIcon,
+  MessageSquareIcon,
+  PackageIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  UtensilsIcon,
+  XIcon,
+} from "./components/Icons";
 import { Spinner } from "./components/ui";
+import { LanguageSwitcher, useI18n } from "./i18n/I18nContext";
 import { LoginPage, RestaurantSignupPage, SignupPage } from "./pages/Auth";
 import {
   AdminAuditPage,
   AdminLayout,
   AdminReviewPage,
+  IndianAdminPage,
   ManufacturerSitesPage,
   MonitoringPage,
   SourcesPage,
   TracesPage,
   UnresolvedPage,
 } from "./pages/admin/AdminPages";
+import { FoodLabelGuidePage } from "./pages/customer/FoodLabelGuide";
 import { KnowledgePage } from "./pages/admin/KnowledgePage";
+import { AllergyPassportPage, SharedPassportViewPage } from "./pages/indian/AllergyPassportPage";
+import { DishDetailPage, ExploreDishesPage } from "./pages/indian/ExploreDishes";
+import { ExploreIngredientsPage, IngredientDetailPage } from "./pages/indian/ExploreIngredients";
+import { AwarenessCardsPage, CorrectionsPage, LearningModePage } from "./pages/indian/LearningAndAwareness";
+import { CompareProductsPage, HiddenDetectorPage, RestaurantQuestionsPage } from "./pages/indian/ToolsPages";
 import { HistoryDetailPage, HistoryPage } from "./pages/customer/History";
 import { HomePage } from "./pages/customer/Home";
 import { PackagedCheckPage } from "./pages/customer/PackagedCheck";
@@ -32,60 +58,193 @@ export function homeFor(role: UserRole | undefined): string {
   return role === "customer" ? "/" : role === "admin" ? "/admin" : "/dashboard";
 }
 
-function TopBar() {
+function TopBar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const { user, logout } = useAuth();
-  const isCustomer = user?.role === "customer";
+  const { t } = useI18n();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const initial = (user?.full_name?.trim()[0] ?? "A").toUpperCase();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <NavLink to={homeFor(user?.role)} className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <BrandShieldIcon size={20} />
-          </span>
-          <span>AllergyGuard</span>
-        </NavLink>
-        <nav className="nav" aria-label="Main">
-          {isCustomer ? (
-            <>
-              <NavLink to="/" end>Home</NavLink>
-              <NavLink to="/check/packaged">Packaged food</NavLink>
-              <NavLink to="/check/restaurant">Restaurant food</NavLink>
-              <NavLink to="/history">Past checks</NavLink>
-              <NavLink to="/feedback">My suggestions</NavLink>
-              <NavLink to="/profile">My allergies</NavLink>
-            </>
-          ) : user?.role === "admin" ? (
-            <NavLink to="/admin">Administration</NavLink>
-          ) : (
-            <NavLink to="/dashboard">Restaurant dashboard</NavLink>
-          )}
-        </nav>
-        <div className="topbar-user">
-          <div className="user-pill" title={user?.email}>
-            <span className="user-avatar" aria-hidden="true">{initial}</span>
-            <span className="user-pill-name">{user?.full_name}</span>
-          </div>
-          <button type="button" className="small" onClick={logout}>
-            Sign out
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label="Open navigation menu"
+            onClick={onOpenDrawer}
+          >
+            <MenuIcon size={20} />
           </button>
+          <NavLink to={homeFor(user?.role)} className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              <BrandShieldIcon size={20} />
+            </span>
+            <span>{t("brandName")}</span>
+          </NavLink>
+        </div>
+
+        <div className="topbar-user">
+          <LanguageSwitcher compact />
+          <div className="user-menu-wrap" ref={menuRef}>
+            <button
+              type="button"
+              className="user-pill user-menu-trigger"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <span className="user-avatar" aria-hidden="true">{initial}</span>
+              <span className="user-pill-name">{user?.full_name}</span>
+              <ChevronDownIcon size={15} />
+            </button>
+            {menuOpen && (
+              <div className="user-dropdown" role="menu">
+                <div className="user-dropdown-head">
+                  <strong>{user?.full_name}</strong>
+                  <small className="muted">{user?.email}</small>
+                </div>
+                {user?.role === "customer" && (
+                  <NavLink to="/profile" className="user-dropdown-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                    <HeartShieldIcon size={16} />
+                    <span>{t("navAllergies")}</span>
+                  </NavLink>
+                )}
+                <button
+                  type="button"
+                  className="user-dropdown-item danger"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    logout();
+                  }}
+                >
+                  <LogOutIcon size={16} />
+                  <span>{t("signOut")}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
   );
 }
 
+function LeftSidebar({
+  role,
+  collapsed,
+  mobileOpen,
+  onToggleCollapse,
+  onCloseMobile,
+}: {
+  role: UserRole;
+  collapsed: boolean;
+  mobileOpen: boolean;
+  onToggleCollapse: () => void;
+  onCloseMobile: () => void;
+}) {
+  const { t } = useI18n();
+  const customerItems = [
+    { to: "/", label: t("navHome"), icon: <HomeIcon size={19} />, end: true },
+    { to: "/check/packaged", label: t("navPackaged"), icon: <PackageIcon size={19} /> },
+    { to: "/check/restaurant", label: t("navRestaurant"), icon: <UtensilsIcon size={19} /> },
+    { to: "/history", label: t("navHistory"), icon: <ClockIcon size={19} /> },
+    { to: "/explore/ingredients", label: t("navExplore"), icon: <CompassIcon size={19} /> },
+    { to: "/profile", label: t("navAllergies"), icon: <HeartShieldIcon size={19} /> },
+    { to: "/feedback", label: t("navSuggestions"), icon: <MessageSquareIcon size={19} /> },
+    { to: "/passport", label: t("navPassport"), icon: <IdCardIcon size={19} /> },
+    { to: "/guide", label: t("navGuide"), icon: <BookOpenIcon size={19} /> },
+  ];
+
+  const items =
+    role === "customer"
+      ? customerItems
+      : role === "admin"
+        ? [{ to: "/admin", label: t("navAdmin"), icon: <CompassIcon size={19} /> }]
+        : [{ to: "/dashboard", label: t("navDashboard"), icon: <CompassIcon size={19} /> }];
+
+  return (
+    <>
+      {mobileOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={onCloseMobile} />}
+      <aside
+        className={`app-sidebar${collapsed ? " collapsed" : ""}${mobileOpen ? " mobile-open" : ""}`}
+        aria-label="Primary navigation"
+      >
+        <div className="sidebar-mobile-head">
+          <span className="brand">
+            <span className="brand-mark" aria-hidden="true"><BrandShieldIcon size={18} /></span>
+            <span>{t("brandName")}</span>
+          </span>
+          <button type="button" className="icon-btn" aria-label="Close navigation menu" onClick={onCloseMobile}>
+            <XIcon size={20} />
+          </button>
+        </div>
+
+        <nav className="sidebar-links" aria-label="Main">
+          {items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className="sidebar-link"
+              data-tooltip={collapsed ? item.label : undefined}
+              title={collapsed ? item.label : undefined}
+              aria-label={item.label}
+              onClick={onCloseMobile}
+            >
+              <span className="sidebar-link-icon" aria-hidden="true">{item.icon}</span>
+              <span className="sidebar-link-label">{item.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="sidebar-mobile-lang">
+            <LanguageSwitcher compact />
+          </div>
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={onToggleCollapse}
+          >
+            {collapsed ? <PanelLeftOpenIcon size={18} /> : <PanelLeftCloseIcon size={18} />}
+            {!collapsed && <span>Collapse</span>}
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}
+
 function Footer() {
+  const { t } = useI18n();
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
         <div>
-          <strong style={{ color: "var(--ag-text)" }}>AllergyGuard</strong> — Food allergen awareness &amp; evidence-based label checking.
+          <strong style={{ color: "var(--ag-text)" }}>{t("brandName")}</strong> — {t("footerTagline")}
         </div>
-        <div>
-          Always verify ingredients and cross-contact risks with packaging or restaurant staff before eating.
-        </div>
+        <div>{t("footerDisclaimer")}</div>
       </div>
     </footer>
   );
@@ -93,6 +252,42 @@ function Footer() {
 
 function RequireRole({ role }: { role: UserRole }) {
   const { user, loading } = useAuth();
+  const { t } = useI18n();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("allergyguard.sidebarCollapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
+
+  function toggleCollapse() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("allergyguard.sidebarCollapsed", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
   if (loading) {
     return (
       <div className="page">
@@ -104,11 +299,20 @@ function RequireRole({ role }: { role: UserRole }) {
   if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main-content">Skip to main content</a>
-      <TopBar />
-      <main id="main-content" className="app-main">
-        <Outlet />
-      </main>
+      <a className="skip-link" href="#main-content">{t("skipToContent")}</a>
+      <TopBar onOpenDrawer={() => setMobileOpen(true)} />
+      <div className="app-body">
+        <LeftSidebar
+          role={user.role}
+          collapsed={collapsed}
+          mobileOpen={mobileOpen}
+          onToggleCollapse={toggleCollapse}
+          onCloseMobile={() => setMobileOpen(false)}
+        />
+        <main id="main-content" className="app-main">
+          <Outlet />
+        </main>
+      </div>
       <Footer />
     </div>
   );
@@ -144,7 +348,20 @@ export function App() {
         <Route path="/feedback" element={<MyFeedbackPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/history/:id" element={<HistoryDetailPage />} />
+        <Route path="/explore/ingredients" element={<ExploreIngredientsPage />} />
+        <Route path="/explore/ingredients/:slug" element={<IngredientDetailPage />} />
+        <Route path="/explore/dishes" element={<ExploreDishesPage />} />
+        <Route path="/explore/dishes/:slug" element={<DishDetailPage />} />
+        <Route path="/tools/hidden-detector" element={<HiddenDetectorPage />} />
+        <Route path="/tools/questions" element={<RestaurantQuestionsPage />} />
+        <Route path="/tools/compare" element={<CompareProductsPage />} />
+        <Route path="/learn" element={<LearningModePage />} />
+        <Route path="/awareness" element={<AwarenessCardsPage />} />
+        <Route path="/corrections" element={<CorrectionsPage />} />
+        <Route path="/passport" element={<AllergyPassportPage />} />
+        <Route path="/guide" element={<FoodLabelGuidePage />} />
       </Route>
+      <Route path="/passport/shared/:token" element={<SharedPassportViewPage />} />
       <Route element={<RequireRole role="admin" />}>
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<MonitoringPage />} />
@@ -155,6 +372,7 @@ export function App() {
           <Route path="manufacturers" element={<ManufacturerSitesPage />} />
           <Route path="traces" element={<TracesPage />} />
           <Route path="audit" element={<AdminAuditPage />} />
+          <Route path="indian" element={<IndianAdminPage />} />
         </Route>
       </Route>
       <Route element={<RequireRole role="restaurant" />}>

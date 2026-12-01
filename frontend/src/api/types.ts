@@ -1,4 +1,4 @@
-// Mirrors the backend response models (backend/app/**/schemas, engine/types.py).
+﻿// Mirrors the backend response models (backend/app/**/schemas, engine/types.py).
 
 export type Outcome = "PRESENT" | "POSSIBLE_CROSS_CONTACT" | "UNKNOWN" | "NOT_LISTED_IN_VERIFIED_RECORDS";
 export type UserRole = "customer" | "restaurant" | "admin";
@@ -112,6 +112,95 @@ export interface StageRecord {
   status: string;
   duration_ms: number | null;
   counts: Record<string, number | string>;
+}
+
+// ---- AllergyGuard 3.0 ----
+
+export interface IndianAllergenLink {
+  allergen_code: string;
+  certainty: "confirmed" | "possible" | "unknown";
+  note: string;
+  source_part?: string;
+}
+
+export interface IndianIngredientSummary {
+  slug: string;
+  name_en: string;
+  name_mr: string;
+  name_hi: string;
+  alternate_names: string[];
+  scientific_name: string;
+  category: string;
+  regional_usage: string[];
+  allergen_links: IndianAllergenLink[];
+  verification_status: string;
+}
+
+export interface IndianIngredientDetail extends IndianIngredientSummary {
+  description_en: string;
+  description_mr: string;
+  description_hi: string;
+  culinary_uses: string[];
+  typical_composition: string[];
+  hidden_label_names: string[];
+  cross_contact_notes: string;
+  sources: string[];
+  last_reviewed_at: string | null;
+  related_dishes: { slug: string; name_en: string; region: string }[];
+}
+
+export interface IndianDishSummary {
+  slug: string;
+  name_en: string;
+  name_mr: string;
+  name_hi: string;
+  region: string;
+  cuisine: string;
+  description_en: string;
+  potential_allergens: IndianAllergenLink[];
+  verification_status: string;
+}
+
+export interface IndianDishDetail extends IndianDishSummary {
+  description_mr: string;
+  description_hi: string;
+  ingredients_breakdown: Record<string, string[]>;
+  variations: string[];
+  hidden_allergen_notes: string[];
+  preparation_questions: string[];
+  sources: string[];
+  last_reviewed_at: string | null;
+  disclaimer: string;
+}
+
+export interface LearningModule {
+  slug: string;
+  order: number;
+  difficulty: string;
+  title_en: string;
+  title_mr: string;
+  title_hi: string;
+  summary_en: string;
+  summary_mr: string;
+  summary_hi: string;
+  sample_label: string;
+  highlights: { term: string; tag: string; note: string }[];
+  quiz: { id: string; question_en: string; options: string[]; correct_index: number; explanation_en: string }[];
+  progress: { completed: boolean; score: number; total_questions: number };
+}
+
+export interface AwarenessCard {
+  allergen_code: string;
+  name_en: string;
+  name_mr: string;
+  name_hi: string;
+  alternative_names: string[];
+  indian_food_examples: string[];
+  packaged_examples: string[];
+  label_terminology: string[];
+  hidden_sources: string[];
+  sources: string[];
+  verification_status: string;
 }
 
 export interface AnalysisResult {
@@ -482,9 +571,9 @@ export interface Metrics {
     wait_ms: { p50: number | null; p95: number | null };
   };
   process?: {
-    cpu_count: number | null; cpu_seconds: number; cpu_seconds_ocr_processes: number;
+    cpu_count: number | null; cpu_seconds: number | null; cpu_seconds_ocr_processes: number | null;
     cpu_average_share: number | null; load_average: number[] | null;
-    memory_rss_mb: number | null; memory_peak_rss_mb: number; threads: number; uptime_s: number;
+    memory_rss_mb: number | null; memory_peak_rss_mb: number | null; threads: number; uptime_s: number;
   };
 }
 

@@ -4,13 +4,8 @@ import { api } from "../../api/client";
 import type { AssessmentDetail, AssessmentSummary } from "../../api/types";
 import { ArrowLeftIcon, ClockIcon, SearchIcon } from "../../components/Icons";
 import { ResultView } from "../../components/ResultView";
-import { Alert, ConfirmDialog, EmptyState, ErrorAlert, formatDate, OutcomeBadge, Spinner } from "../../components/ui";
-
-const KIND: Record<string, string> = {
-  packaged: "Packaged food",
-  restaurant: "Restaurant dish",
-  text: "Typed ingredient list",
-};
+import { Alert, ConfirmDialog, EmptyState, ErrorAlert, OutcomeBadge, Spinner } from "../../components/ui";
+import { useI18n } from "../../i18n/I18nContext";
 
 const RECHECK: Record<string, string> = {
   packaged: "/check/packaged",
@@ -19,8 +14,9 @@ const RECHECK: Record<string, string> = {
 };
 
 function Outdated({ reasons }: { reasons: string[] }) {
+  const { t } = useI18n();
   return (
-    <Alert kind="warn" title="This result may be out of date.">
+    <Alert kind="warn" title={t("outdatedTitle")}>
       <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
         {reasons.map((r) => (
           <li key={r}>{r}</li>
@@ -31,13 +27,26 @@ function Outdated({ reasons }: { reasons: string[] }) {
 }
 
 export function HistoryPage() {
+  const { t, formatDate } = useI18n();
   const [items, setItems] = useState<AssessmentSummary[] | null>(null);
+  const [insights, setInsights] = useState<{
+    total_checks: number;
+    unknown_checks: number;
+    by_outcome?: Record<string, number>;
+    by_kind?: Record<string, number>;
+    frequent_allergens: { code: string; count: number }[];
+    repeated_products: { label: string; scans: number }[];
+  } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<string>("all");
 
+  const kindLabel = (k: string) =>
+    k === "packaged" ? t("cardPackagedTitle") : k === "restaurant" ? t("cardRestaurantTitle") : t("cardTextTitle");
+
   useEffect(() => {
     api<AssessmentSummary[]>("/me/assessments?limit=100").then(setItems).catch(setError);
+    api<NonNullable<typeof insights>>("/indian/history-insights").then(setInsights).catch(() => {});
   }, []);
 
   const filtered = useMemo(() => {
@@ -45,7 +54,7 @@ export function HistoryPage() {
     const q = query.trim().toLowerCase();
     return items.filter((a) => {
       if (kindFilter !== "all" && a.kind !== kindFilter) return false;
-      if (q && !(a.label || KIND[a.kind]).toLowerCase().includes(q)) return false;
+      if (q && !(a.label || kindLabel(a.kind)).toLowerCase().includes(q)) return false;
       return true;
     });
   }, [items, query, kindFilter]);
@@ -53,23 +62,96 @@ export function HistoryPage() {
   return (
     <div className="page narrow stack">
       <div>
-        <h1>Your past checks</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          Each check is saved with the evidence it used (never your photos). We flag a check when the recipe, product record, or allergen knowledge has changed since.
-        </p>
+        <h1>{t("historyTitle")}</h1>
+        <p className="muted" style={{ margin: 0 }}>{t("historySubtitle")}</p>
       </div>
 
       <ErrorAlert error={error} />
+      {insights && insights.total_checks > 0 && (
+        <section className="insights-strip" aria-label="Scan history insights">
+          <div className="insight-cell">
+            <span className="insight-val">{insights.total_checks}</span>
+            <span className="insight-lbl">Total checks</span>
+          </div>
+          <div className="insight-cell">
+            <span className="insight-val">{insights.unknown_checks}</span>
+            <span className="insight-lbl">Unknown / incomplete</span>
+          </div>
+          {insights.frequent_allergens.length > 0 && (
+            <div className="insight-cell">
+              <span className="insight-val" style={{ fontSize: "1rem" }}>
+                {insights.frequent_allergens.slice(0, 3).map((f) => `${f.code} (${f.count})`).join(", ")}
+              </span>
+              <span className="insight-lbl">Frequent detections</span>
+            </div>
+          )}
+          {insights.repeated_products.length > 0 && (
+            <div className="insight-cell">
+              <span className="insight-val" style={{ fontSize: "1rem" }}>
+                {insights.repeated_products.slice(0, 2).map((r) => `${r.label} (${r.scans}×)`).join(", ")}
+              </span>
+              <span className="insight-lbl">Repeated scans</span>
+            </div>
+          )}
+        </section>
+      )}
+
+      {insights && insights.total_checks > 0 && (insights.by_outcome || insights.frequent_allergens.length > 0) && (
+        <section className="card stack-sm" aria-label={t("insightsTitle")}>
+          <div className="grid-2">
+            {insights.by_outcome && Object.keys(insights.by_outcome).length > 0 && (
+              <div className="stack-sm">
+                <strong style={{ fontSize: "0.95rem" }}>{t("guideOutcomesTitle")}</strong>
+                <div className="viz-list">
+                  {(["PRESENT", "POSSIBLE_CROSS_CONTACT", "UNKNOWN", "NOT_LISTED_IN_VERIFIED_RECORDS"] as const).map((o) => {
+                    const count = insights.by_outcome?.[o] ?? 0;
+                    if (count === 0) return null;
+                    const pct = Math.round((count / insights.total_checks) * 100);
+                    return (
+                      <div key={o} className="viz-row">
+                        <span style={{ fontWeight: 600 }}>{t(`outcome_${o}`)}</span>
+                        <div className="viz-track" role="img" aria-label={`${t(`outcome_${o}`)}: ${count} (${pct}%)`}>
+                          <div className={`viz-fill o-${o}`} style={{ width: `${pct}%` }} />
+                        </div>
+                        <small className="muted">{count} ({pct}%)</small>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {insights.frequent_allergens.length > 0 && (
+              <div className="stack-sm">
+                <strong style={{ fontSize: "0.95rem" }}>Frequent detections</strong>
+                <div className="viz-list">
+                  {(() => {
+                    const max = Math.max(...insights.frequent_allergens.map((x) => x.count), 1);
+                    return insights.frequent_allergens.slice(0, 5).map((f) => (
+                      <div key={f.code} className="viz-row">
+                        <span style={{ fontWeight: 600 }}>{f.code}</span>
+                        <div className="viz-track" role="img" aria-label={`${f.code}: ${f.count}`}>
+                          <div className="viz-fill o-PRESENT" style={{ width: `${Math.round((f.count / max) * 100)}%` }} />
+                        </div>
+                        <small className="muted">{f.count}×</small>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
       {!items && !error && <Spinner />}
 
       {items && items.length === 0 && (
         <EmptyState
           icon={<ClockIcon size={26} />}
-          title="No past checks yet"
-          description="When you check a packaged food, restaurant dish, or ingredient list, it will appear here so you can review the evidence anytime."
+          title={t("historyEmptyTitle")}
+          description={t("historyEmptyDesc")}
           action={
             <Link to="/check/packaged" className="btn primary">
-              Check packaged food
+              {t("checkPackagedBtn")}
             </Link>
           }
         />
@@ -77,8 +159,8 @@ export function HistoryPage() {
 
       {items && items.length > 0 && (
         <>
-          <div className="row">
-            <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
+          <div className="history-toolbar">
+            <div className="history-search-wrap">
               <span
                 aria-hidden="true"
                 style={{
@@ -97,29 +179,28 @@ export function HistoryPage() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search past checks…"
-                aria-label="Search past checks"
-                style={{ paddingLeft: "2.25rem" }}
+                placeholder={t("searchHistoryPlaceholder")}
+                aria-label={t("searchHistoryPlaceholder")}
               />
             </div>
             <select
-              aria-label="Filter by check type"
+              className="history-filter-select"
+              aria-label={t("allCheckTypes")}
               value={kindFilter}
               onChange={(e) => setKindFilter(e.target.value)}
-              style={{ width: "auto", minWidth: 170 }}
             >
-              <option value="all">All check types</option>
-              <option value="packaged">Packaged food</option>
-              <option value="restaurant">Restaurant dish</option>
-              <option value="text">Typed ingredient list</option>
+              <option value="all">{t("allCheckTypes")}</option>
+              <option value="packaged">{t("cardPackagedTitle")}</option>
+              <option value="restaurant">{t("cardRestaurantTitle")}</option>
+              <option value="text">{t("cardTextTitle")}</option>
             </select>
           </div>
 
           {filtered.length === 0 ? (
             <EmptyState
               icon={<SearchIcon size={24} />}
-              title="No matching checks"
-              description="Try clearing your search or choosing a different check type."
+              title={t("noMatchingChecksTitle")}
+              description={t("noMatchingChecksDesc")}
               action={
                 <button
                   type="button"
@@ -128,33 +209,30 @@ export function HistoryPage() {
                     setKindFilter("all");
                   }}
                 >
-                  Clear filters
+                  {t("clearFilters")}
                 </button>
               }
             />
           ) : (
-            <ul className="plain card">
+            <ul className="history-list">
               {filtered.map((a) => (
-                <li key={a.id}>
-                  <div className="spread">
-                    <div>
-                      <Link to={`/history/${a.id}`}>
-                        <strong>{a.label || KIND[a.kind]}</strong>
-                      </Link>
-                      <div>
-                        <small className="muted">
-                          {KIND[a.kind]} · {formatDate(a.created_at)}
-                        </small>
-                      </div>
+                <li key={a.id} className="history-card">
+                  <div className="history-card-main">
+                    <Link to={`/history/${a.id}`} className="history-card-title">
+                      {a.label || kindLabel(a.kind)}
+                    </Link>
+                    <div className="history-card-meta">
+                      <span className="history-kind-tag">{kindLabel(a.kind)}</span>
+                      <span>{formatDate(a.created_at)}</span>
                     </div>
-                    <span className="row" style={{ gap: "0.4rem" }}>
-                      {a.outdated && (
-                        <span className="badge o-POSSIBLE_CROSS_CONTACT" title={a.outdated_reasons.join(" ")}>
-                          May be outdated
-                        </span>
-                      )}
-                      <OutcomeBadge outcome={a.overall_outcome} />
-                    </span>
+                  </div>
+                  <div className="history-card-badges">
+                    {a.outdated && (
+                      <span className="badge o-POSSIBLE_CROSS_CONTACT" title={a.outdated_reasons.join(" ")}>
+                        {t("mayBeOutdated")}
+                      </span>
+                    )}
+                    <OutcomeBadge outcome={a.overall_outcome} />
                   </div>
                 </li>
               ))}
@@ -169,9 +247,13 @@ export function HistoryPage() {
 export function HistoryDetailPage() {
   const { id } = useParams();
   const nav = useNavigate();
+  const { t, formatDate } = useI18n();
   const [a, setA] = useState<AssessmentDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const kindLabel = (k: string) =>
+    k === "packaged" ? t("cardPackagedTitle") : k === "restaurant" ? t("cardRestaurantTitle") : t("cardTextTitle");
 
   useEffect(() => {
     api<AssessmentDetail>(`/me/assessments/${id}`).then(setA).catch(setError);
@@ -207,19 +289,19 @@ export function HistoryDetailPage() {
       <div className="spread">
         <div>
           <Link to="/history" className="back-link">
-            <ArrowLeftIcon size={16} /> Past checks
+            <ArrowLeftIcon size={16} /> {t("navHistory")}
           </Link>
-          <h1>{a.label || KIND[a.kind]}</h1>
+          <h1>{a.label || kindLabel(a.kind)}</h1>
           <p className="muted" style={{ margin: 0 }}>
-            {KIND[a.kind]} · checked {formatDate(a.created_at)} · knowledge base v{a.knowledge_version}
+            {kindLabel(a.kind)} · {formatDate(a.created_at)} · v{a.knowledge_version}
           </p>
         </div>
         <div className="row">
           <Link to={RECHECK[a.kind]} className="btn small primary">
-            Check again
+            {t("checkAgainBtn")}
           </Link>
           <button type="button" className="small danger" onClick={() => setConfirmDelete(true)}>
-            Delete
+            {t("delete")}
           </button>
         </div>
       </div>
@@ -229,9 +311,9 @@ export function HistoryDetailPage() {
 
       <ConfirmDialog
         open={confirmDelete}
-        title="Delete this saved check?"
-        message="This removes the check from your history. It cannot be undone."
-        confirmLabel="Delete check"
+        title={t("deleteCheckDialogTitle")}
+        message={t("deleteCheckDialogMsg")}
+        confirmLabel={t("deleteCheckConfirmBtn")}
         danger
         onConfirm={remove}
         onCancel={() => setConfirmDelete(false)}

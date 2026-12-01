@@ -5,10 +5,12 @@ import type { AllergyProfile, Feedback } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { AllergenPicker, type AllergySelection } from "../../components/AllergenPicker";
 import { FileTextIcon } from "../../components/Icons";
-import { Alert, EmptyState, ErrorAlert, Field, formatDate, Spinner } from "../../components/ui";
+import { Alert, EmptyState, ErrorAlert, Field, Spinner } from "../../components/ui";
+import { useI18n } from "../../i18n/I18nContext";
 
 export function ProfilePage() {
   const { user, refresh } = useAuth();
+  const { t } = useI18n();
   const [sel, setSel] = useState<AllergySelection>({ allergen_codes: [], custom_allergies: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -37,17 +39,13 @@ export function ProfilePage() {
   return (
     <div className="page narrow stack">
       <div>
-        <h1>Your allergies</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          Every packaged food, restaurant, and ingredient check uses this list automatically.
-        </p>
+        <h1>{t("yourAllergiesPageTitle")}</h1>
+        <p className="muted" style={{ margin: 0 }}>{t("yourAllergiesPageSubtitle")}</p>
       </div>
 
       <section className="card">
         <ErrorAlert error={error} />
-        {saved && (
-          <Alert kind="success">Saved. Future checks will use your updated allergies.</Alert>
-        )}
+        {saved && <Alert kind="success">{t("allergiesSavedMsg")}</Alert>}
         <AllergenPicker
           value={sel}
           onChange={(v) => {
@@ -62,14 +60,14 @@ export function ProfilePage() {
           onClick={save}
           disabled={busy || (sel.allergen_codes.length === 0 && sel.custom_allergies.length === 0)}
         >
-          {busy ? "Saving…" : "Save allergies"}
+          {busy ? t("saving") : t("saveAllergiesBtn")}
         </button>
       </section>
 
       <section className="card">
-        <h2>Account</h2>
+        <h2>{t("accountSectionTitle")}</h2>
         <p className="muted" style={{ margin: 0 }}>
-          Signed in as <strong>{user?.full_name}</strong> ({user?.email})
+          {t("signedInAs")} <strong>{user?.full_name}</strong> ({user?.email})
         </p>
       </section>
 
@@ -80,6 +78,7 @@ export function ProfilePage() {
 
 function YourData() {
   const { logout } = useAuth();
+  const { t } = useI18n();
   const [password, setPassword] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -115,25 +114,21 @@ function YourData() {
 
   return (
     <section className="card">
-      <h2>Your data &amp; privacy</h2>
-      <p className="muted">
-        We store your allergies, saved checks, and suggestions you send to restaurants. Photos are never stored.
-      </p>
+      <h2>{t("yourDataTitle")}</h2>
+      <p className="muted">{t("yourDataDesc")}</p>
       <ErrorAlert error={error} />
       <div className="row">
         <button type="button" onClick={download}>
-          Download my data
+          {t("downloadDataBtn")}
         </button>
         <button type="button" className="danger" onClick={() => setDeleting(!deleting)}>
-          {deleting ? "Cancel deletion" : "Delete my account"}
+          {deleting ? t("cancelDeletionBtn") : t("deleteAccountBtn")}
         </button>
       </div>
       {deleting && (
         <form onSubmit={remove} style={{ marginTop: "1rem", paddingTop: "1rem", borderTop: "1px solid var(--ag-border)" }}>
-          <p>
-            This deletes your account, allergies, and saved checks. Suggestions you already sent stay with the restaurant without your name. This can&apos;t be undone.
-          </p>
-          <Field label="Enter your password to confirm" required>
+          <p>{t("deleteAccountWarning")}</p>
+          <Field label={t("confirmPasswordLabel")} required>
             <input
               type="password"
               required
@@ -143,7 +138,7 @@ function YourData() {
             />
           </Field>
           <button className="danger" disabled={busy || !password}>
-            {busy ? "Deleting…" : "Permanently delete my account"}
+            {busy ? t("loading") : t("permanentlyDeleteBtn")}
           </button>
         </form>
       )}
@@ -169,6 +164,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function ClarifyForm({ f, onDone }: { f: Feedback; onDone: () => void }) {
+  const { t } = useI18n();
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -190,7 +186,7 @@ function ClarifyForm({ f, onDone }: { f: Feedback; onDone: () => void }) {
   return (
     <form onSubmit={send} style={{ marginTop: "0.75rem" }}>
       <ErrorAlert error={error} />
-      <Field label="Your answer" required>
+      <Field label={t("yourAnswerLabel")} required>
         <textarea
           required
           value={answer}
@@ -199,13 +195,14 @@ function ClarifyForm({ f, onDone }: { f: Feedback; onDone: () => void }) {
         />
       </Field>
       <button className="primary small" disabled={busy || !answer.trim()}>
-        {busy ? "Sending…" : "Send answer"}
+        {busy ? t("sendingBtn") : t("sendAnswerBtn")}
       </button>
     </form>
   );
 }
 
 export function MyFeedbackPage() {
+  const { t, formatDate } = useI18n();
   const [items, setItems] = useState<Feedback[] | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -217,10 +214,8 @@ export function MyFeedbackPage() {
   return (
     <div className="page narrow stack">
       <div>
-        <h1>Your suggestions</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          Track corrections you&apos;ve sent to restaurants and answer any follow-up questions from their kitchen team.
-        </p>
+        <h1>{t("mySuggestionsTitle")}</h1>
+        <p className="muted" style={{ margin: 0 }}>{t("mySuggestionsSubtitle")}</p>
       </div>
 
       <ErrorAlert error={error} />
@@ -229,11 +224,11 @@ export function MyFeedbackPage() {
       {items?.length === 0 && (
         <EmptyState
           icon={<FileTextIcon size={24} />}
-          title="No suggestions sent yet"
-          description="When you check a restaurant dish and spot a missing ingredient or allergen, you can suggest a correction from the result page."
+          title={t("noSuggestionsTitle")}
+          description={t("noSuggestionsDesc")}
           action={
             <Link to="/check/restaurant" className="btn primary">
-              Check restaurant food
+              {t("checkRestaurantBtn")}
             </Link>
           }
         />
@@ -263,16 +258,16 @@ export function MyFeedbackPage() {
             {f.allergen_code && ` (${f.allergen_code})`}
           </p>
           {f.message && <p className="muted">&ldquo;{f.message}&rdquo;</p>}
-          <small className="muted">Sent {formatDate(f.created_at)}</small>
+          <small className="muted">{formatDate(f.created_at)}</small>
 
           {f.clarification_request && (
             <div className="card-subtle" style={{ marginTop: "0.75rem", padding: "0.85rem 1rem" }}>
               <div>
-                <strong>The restaurant asks:</strong> {f.clarification_request}
+                <strong>{t("restaurantAsks")}</strong> {f.clarification_request}
               </div>
               {f.clarification_response && (
                 <div style={{ marginTop: "0.3rem" }}>
-                  <strong>You answered:</strong> {f.clarification_response}
+                  <strong>{t("youAnswered")}</strong> {f.clarification_response}
                 </div>
               )}
             </div>
@@ -282,14 +277,12 @@ export function MyFeedbackPage() {
 
           {f.decision_note && f.status !== "clarification_requested" && (
             <p style={{ marginTop: "0.5rem", marginBottom: 0 }}>
-              <small>Restaurant note: {f.decision_note}</small>
+              <small>{f.decision_note}</small>
             </p>
           )}
           {f.resulting_version_number && (
             <p style={{ margin: "0.35rem 0 0" }}>
-              <small className="ok-text">
-                The restaurant updated its records (recipe v{f.resulting_version_number}).
-              </small>
+              <small className="ok-text">v{f.resulting_version_number}</small>
             </p>
           )}
         </article>

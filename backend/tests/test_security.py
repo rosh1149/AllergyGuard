@@ -222,7 +222,19 @@ def test_only_auth_and_health_work_without_signing_in(client):
         if route.path.startswith("/api") and "GET" in route.methods:
             if client.get(re.sub(r"\{[^}]+\}", "1", route.path)).status_code not in (401, 403):
                 open_paths.append(route.path)
-    assert set(open_paths) <= {"/api/health", "/api/allergens", "/api/knowledge/decision-matrix"}, open_paths
+    assert set(open_paths) <= {
+        "/api/health",
+        "/api/allergens",
+        "/api/knowledge/decision-matrix",
+        "/api/indian/ingredients",
+        "/api/indian/ingredients/{slug}",
+        "/api/indian/regions",
+        "/api/indian/dishes",
+        "/api/indian/dishes/{slug}",
+        "/api/indian/awareness",
+        "/api/indian/search",
+        "/api/public/passport/{raw_token}",
+    }, open_paths
 
 
 def test_public_directory_and_menus_expose_no_private_data(client):

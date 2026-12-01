@@ -37,6 +37,16 @@ from app.models.restaurant import (
     RestaurantMembership,
     VerificationStatus,
 )
+from app.models.indian_platform import (
+    AllergenAwarenessCard,
+    AllergyPassport,
+    CommunityCorrection,
+    IndianDish,
+    IndianIngredient,
+    LearningProgress,
+    PassportShareToken,
+    ProductComparison,
+)
 from app.models.review import RESTAURANT_KINDS, ReviewItem, ReviewKind, ReviewStatus
 from app.models.user import CustomerAllergy, CustomerCustomAllergy, User, UserRole
 
@@ -92,4 +102,12 @@ __all__ = [
     "User",
     "UserRole",
     "VerificationStatus",
+    "AllergenAwarenessCard",
+    "AllergyPassport",
+    "CommunityCorrection",
+    "IndianDish",
+    "IndianIngredient",
+    "LearningProgress",
+    "PassportShareToken",
+    "ProductComparison",
 ]

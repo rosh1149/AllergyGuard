@@ -274,9 +274,12 @@ def run(include_heldout: bool, api_db: str | None = None) -> tuple[dict, dict]:
         results["heldout_ingredients"] = H._ingredient_metrics(kb, H.load("ingredients"), False)
         results["heldout_ocr"] = H._ingredient_metrics(kb, H.load("ocr"), True)
     results["performance"] = performance(kb, cases)
-    import resource
-
-    results["performance"]["process_max_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    try:
+        import resource
+    except ImportError:
+        results["performance"]["process_max_rss_mb"] = None
+    else:
+        results["performance"]["process_max_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     if api_db:
         results["api_load"] = api_load(api_db)
     return manifest(kb, include_heldout), results

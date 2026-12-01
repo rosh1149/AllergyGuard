@@ -75,22 +75,32 @@ def evaluate_dir(d: Path) -> dict:
     from app.packaged.ocr import extract_ingredient_section, run_ocr
 
     kb = build_kb()
-    manifest = json.loads((d / "manifest.json").read_text())
+    manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    cases = manifest.get("cases") or []
+    if not cases:
+        raise ValueError(f"{d / 'manifest.json'} has no cases to evaluate.")
     rows, by_cond, conf = [], defaultdict(list), Counter()
-    for c in manifest["cases"]:
-        img = load_image((d / c["image"]).read_bytes(), 20 * 1024 * 1024)
+    for idx, c in enumerate(cases, 1):
+        img_path = d / c["image"]
+        if not img_path.is_file():
+            raise FileNotFoundError(f"Case {idx} references missing image: {img_path}")
+        ref = (c.get("reference") or "").strip()
+        if not ref:
+            raise ValueError(f"Case {idx} ({c['image']}) is missing ground-truth 'reference' text.")
+        img = load_image(img_path.read_bytes(), 20 * 1024 * 1024)
         ocr = run_ocr(img.image)
         section = extract_ingredient_section(ocr.text) if ocr.text else None
         hyp = section.ingredients_text if section else ""
-        ref = c["reference"]
         ri, hi = _items(kb, ref), _items(kb, hyp)
-        truth = set(c.get("allergens") or _allergens(kb, ref, False))
+        truth = set(c.get("allergens") if "allergens" in c and c["allergens"] is not None else _allergens(kb, ref, False))
         got = _allergens(kb, hyp, True)
+        allergen_recall = round(len(truth & got) / len(truth), 4) if truth else None
         row = {"image": c["image"], "conditions": c.get("conditions", []), "ocr_confidence": round(ocr.confidence, 3),
                "heading_found": bool(section and section.found_heading), "image_issues": img.issues,
                "cer": round(cer(ref, hyp), 4), "wer": round(wer(ref, hyp), 4),
                "item_precision": round(len(ri & hi) / len(hi), 4) if hi else 0.0,
                "item_recall": round(len(ri & hi) / len(ri), 4) if ri else 1.0,
+               "allergen_recall": allergen_recall,
                "allergens_missed": sorted(truth - got), "allergens_extra": sorted(got - truth)}
         rows.append(row)
         conf += confusions(ref, hyp)
@@ -99,12 +109,37 @@ def evaluate_dir(d: Path) -> dict:
 
     def agg(rs):
         n = len(rs)
+        with_allergens = [r["allergen_recall"] for r in rs if r["allergen_recall"] is not None]
         return {"photos": n, "cer": round(sum(r["cer"] for r in rs) / n, 4), "wer": round(sum(r["wer"] for r in rs) / n, 4),
+                "item_precision": round(sum(r["item_precision"] for r in rs) / n, 4),
                 "item_recall": round(sum(r["item_recall"] for r in rs) / n, 4),
+                "allergen_recall": round(sum(with_allergens) / len(with_allergens), 4) if with_allergens else None,
                 "photos_missing_an_allergen": sum(1 for r in rs if r["allergens_missed"])}
     return {"description": manifest.get("description", ""), "overall": agg(rows),
             "by_condition": {k: agg(v) for k, v in sorted(by_cond.items())},
             "top_confusions": conf.most_common(10), "photos": rows}
+
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def init_manifest(d: Path) -> Path:
+    """Scan a folder of real label photos and create a starter manifest.json for ground-truth transcription."""
+    manifest_path = d / "manifest.json"
+    if manifest_path.exists():
+        raise FileExistsError(f"{manifest_path} already exists; refusing to overwrite.")
+    images = sorted(p.name for p in d.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+    if not images:
+        raise FileNotFoundError(f"No .jpg/.jpeg/.png/.webp images found in {d}")
+    payload = {
+        "description": "Real-world packaged food label photographs (fill in reference text and allergens before evaluating).",
+        "cases": [
+            {"image": name, "reference": "", "allergens": [], "conditions": [], "notes": ""}
+            for name in images
+        ],
+    }
+    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return manifest_path
 
 
 # ---- a controlled generated set (clearly not real photos) ----
@@ -163,12 +198,19 @@ def generate(d: Path) -> None:
 
 def render(r: dict) -> str:
     o = r["overall"]
+    al_rec = f"{o['allergen_recall']:.3f}" if o.get("allergen_recall") is not None else "n/a"
     lines = ["# OCR evaluation", "", r["description"], "",
-             f"{o['photos']} photos: mean CER {o['cer']:.3f}, mean WER {o['wer']:.3f}, ingredient recall {o['item_recall']:.3f}, "
-             f"{o['photos_missing_an_allergen']} photo(s) where an allergen was missed.", "",
-             "| Condition | Photos | CER | WER | Ingredient recall | Photos missing an allergen |", "|---|---|---|---|---|---|"]
-    lines += [f"| {k} | {v['photos']} | {v['cer']:.3f} | {v['wer']:.3f} | {v['item_recall']:.3f} | {v['photos_missing_an_allergen']} |"
-              for k, v in r["by_condition"].items()]
+             f"{o['photos']} photos: mean CER {o['cer']:.3f}, mean WER {o['wer']:.3f}, "
+             f"ingredient precision {o.get('item_precision', 0.0):.3f}, ingredient recall {o['item_recall']:.3f}, "
+             f"allergen recall {al_rec}, {o['photos_missing_an_allergen']} photo(s) where an allergen was missed.", "",
+             "| Condition | Photos | CER | WER | Ingredient precision | Ingredient recall | Allergen recall | Photos missing an allergen |",
+             "|---|---|---|---|---|---|---|---|"]
+    for k, v in r["by_condition"].items():
+        c_rec = f"{v['allergen_recall']:.3f}" if v.get("allergen_recall") is not None else "n/a"
+        lines.append(
+            f"| {k} | {v['photos']} | {v['cer']:.3f} | {v['wer']:.3f} | "
+            f"{v.get('item_precision', 0.0):.3f} | {v['item_recall']:.3f} | {c_rec} | {v['photos_missing_an_allergen']} |"
+        )
     lines += ["", "Most frequent character confusions: " + (", ".join(f"{k} ({n})" for k, n in r["top_confusions"]) or "none"), ""]
     misses = [p for p in r["photos"] if p["allergens_missed"]]
     if misses:
@@ -182,16 +224,24 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("dir", type=Path)
     ap.add_argument("--generate", action="store_true")
+    ap.add_argument("--init-manifest", action="store_true", help="Scaffold manifest.json from real photos in dir")
     ap.add_argument("--report", type=Path)
+    ap.add_argument("--json", type=Path, help="Optional path to write raw JSON metrics")
     a = ap.parse_args(argv)
     if a.generate:
         generate(a.dir)
         print(f"Generated a controlled set in {a.dir}")
         return 0
+    if a.init_manifest:
+        out = init_manifest(a.dir)
+        print(f"Created starter manifest at {out}")
+        return 0
     r = evaluate_dir(a.dir)
     text = render(r)
     if a.report:
-        a.report.write_text(text)
+        a.report.write_text(text, encoding="utf-8")
+    if a.json:
+        a.json.write_text(json.dumps(r, indent=2) + "\n", encoding="utf-8")
     print(text)
     return 0
 

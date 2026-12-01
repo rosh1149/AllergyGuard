@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Outcome } from "../api/types";
+import { useI18n } from "../i18n/I18nContext";
 import { CheckCircleIcon, OutcomeIcon } from "./Icons";
 
 export const OUTCOME_LABELS: Record<Outcome, string> = {
@@ -10,19 +11,21 @@ export const OUTCOME_LABELS: Record<Outcome, string> = {
 };
 
 export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
+  const { t } = useI18n();
   return (
     <span className={`badge o-${outcome}`}>
       <OutcomeIcon outcome={outcome} size={14} />
-      <span>{OUTCOME_LABELS[outcome]}</span>
+      <span>{t(`outcome_${outcome}`)}</span>
     </span>
   );
 }
 
-export function Spinner({ label = "Loading…" }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
     <div className="loading" role="status" aria-live="polite">
       <span className="spinner" aria-hidden="true" />
-      <span>{label}</span>
+      <span>{label ?? t("loading")}</span>
     </div>
   );
 }
@@ -58,19 +61,14 @@ export function Alert({
   );
 }
 
-function humanizeError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  if (/500|internal server error/i.test(raw)) {
-    return "We couldn't complete this request right now. Your information has not been confirmed. Please try again.";
-  }
-  return raw;
-}
-
 export function ErrorAlert({ error }: { error: unknown }) {
+  const { t } = useI18n();
   if (!error) return null;
+  const raw = error instanceof Error ? error.message : String(error);
+  const msg = /500|internal server error/i.test(raw) ? t("serverUnavailableError") : raw;
   return (
     <Alert kind="error">
-      {humanizeError(error)}
+      {msg}
     </Alert>
   );
 }
@@ -116,6 +114,7 @@ export function PasswordInput({
   placeholder?: string;
 }) {
   const [show, setShow] = useState(false);
+  const { t } = useI18n();
   return (
     <div className="input-wrap">
       <input
@@ -131,9 +130,9 @@ export function PasswordInput({
         type="button"
         className="input-toggle"
         onClick={() => setShow((s) => !s)}
-        aria-label={show ? "Hide password" : "Show password"}
+        aria-label={show ? t("hide") : t("show")}
       >
-        {show ? "Hide" : "Show"}
+        {show ? t("hide") : t("show")}
       </button>
     </div>
   );
@@ -166,7 +165,7 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = "Confirm",
+  confirmLabel,
   danger = false,
   onConfirm,
   onCancel,
@@ -179,6 +178,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -195,12 +195,32 @@ export function ConfirmDialog({
         <h2 id="ag-confirm-title" style={{ marginBottom: "0.5rem" }}>{title}</h2>
         <p className="muted" style={{ marginBottom: "1.25rem" }}>{message}</p>
         <div className="row" style={{ justifyContent: "flex-end" }}>
-          <button type="button" onClick={onCancel}>Cancel</button>
+          <button type="button" onClick={onCancel}>{t("cancel")}</button>
           <button type="button" className={danger ? "danger" : "primary"} onClick={onConfirm}>
-            {confirmLabel}
+            {confirmLabel ?? t("confirm")}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="spread" style={{ marginBottom: "1.25rem", alignItems: "flex-start" }}>
+      <div>
+        <h1>{title}</h1>
+        {subtitle && <p className="muted" style={{ margin: 0 }}>{subtitle}</p>}
+      </div>
+      {action && <div style={{ flexShrink: 0 }}>{action}</div>}
     </div>
   );
 }

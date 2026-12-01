@@ -4,10 +4,12 @@ import { api } from "../../api/client";
 import type { Dashboard } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorAlert, Spinner } from "../../components/ui";
+import { useI18n } from "../../i18n/I18nContext";
 import { DashboardContext } from "./context";
 
 export function DashboardLayout() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const rid = user?.memberships[0]?.restaurant_id;
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -30,16 +32,16 @@ export function DashboardLayout() {
       <div className="dash">
         <nav className="sidebar" aria-label="Dashboard">
           <div className="rname">{dash.restaurant.name}</div>
-          <NavLink to="/dashboard" end>Overview</NavLink>
-          <NavLink to="/dashboard/menu">Menu</NavLink>
+          <NavLink to="/dashboard" end>{t("dashOverview")}</NavLink>
+          <NavLink to="/dashboard/menu">{t("dashMenu")}</NavLink>
           <NavLink to="/dashboard/feedback">
-            Feedback {dash.pending_feedback > 0 && <span className="badge o-POSSIBLE_CROSS_CONTACT">{dash.pending_feedback}</span>}
+            {t("dashFeedback")} {dash.pending_feedback > 0 && <span className="badge o-POSSIBLE_CROSS_CONTACT">{dash.pending_feedback}</span>}
           </NavLink>
-          <NavLink to="/dashboard/review">Uncertain matches</NavLink>
-          <NavLink to="/dashboard/branches">Branches</NavLink>
-          <NavLink to="/dashboard/team">Team</NavLink>
-          <NavLink to="/dashboard/settings">Settings</NavLink>
-          {canEdit && <NavLink to="/dashboard/audit">Audit log</NavLink>}
+          <NavLink to="/dashboard/review">{t("dashReview")}</NavLink>
+          <NavLink to="/dashboard/branches">{t("dashBranches")}</NavLink>
+          <NavLink to="/dashboard/team">{t("dashTeam")}</NavLink>
+          <NavLink to="/dashboard/settings">{t("dashSettings")}</NavLink>
+          {canEdit && <NavLink to="/dashboard/audit">{t("dashAudit")}</NavLink>}
         </nav>
         <main>
           <Outlet />

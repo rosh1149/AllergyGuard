@@ -43,8 +43,8 @@ class ResolveIn(BaseModel):
 
 
 @router.get("/decision-matrix")
-def get_decision_matrix(_: CurrentUser) -> dict[str, Any]:
-    """How sources, rules and thresholds decide each outcome: the values the engine uses."""
+def get_decision_matrix() -> dict[str, Any]:
+    """How sources, rules and thresholds decide each outcome: the values the engine uses (public policy)."""
     return decision_matrix()
 
 

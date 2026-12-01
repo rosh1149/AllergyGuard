@@ -6,21 +6,27 @@ import { useAuth } from "../auth/AuthContext";
 import { AllergenPicker, type AllergySelection } from "../components/AllergenPicker";
 import { BrandShieldIcon } from "../components/Icons";
 import { ErrorAlert, Field, PasswordInput } from "../components/ui";
+import { LanguageSwitcher, useI18n } from "../i18n/I18nContext";
 
 function Brand() {
+  const { t } = useI18n();
   return (
-    <div className="auth-brand">
-      <span className="brand-mark" aria-hidden="true">
-        <BrandShieldIcon size={20} />
-      </span>
-      <span>AllergyGuard</span>
+    <div className="spread" style={{ marginBottom: "1.25rem" }}>
+      <div className="auth-brand" style={{ marginBottom: 0 }}>
+        <span className="brand-mark" aria-hidden="true">
+          <BrandShieldIcon size={20} />
+        </span>
+        <span>{t("brandName")}</span>
+      </div>
+      <LanguageSwitcher compact />
     </div>
   );
 }
 
 function AuthAside() {
+  const { t } = useI18n();
   return (
-    <aside className="auth-aside" aria-label="About AllergyGuard">
+    <aside className="auth-aside" aria-label={t("brandName")}>
       <img className="auth-aside-img" src="/images/auth-botanical.jpg" alt="" />
       <div className="auth-aside-content">
         <div className="row" style={{ marginBottom: "1.5rem" }}>
@@ -28,16 +34,14 @@ function AuthAside() {
             <BrandShieldIcon size={20} />
           </span>
           <span style={{ fontFamily: "var(--ag-font-display)", fontSize: "1.35rem", fontWeight: 700 }}>
-            AllergyGuard
+            {t("brandName")}
           </span>
         </div>
-        <h1>Know what&apos;s in your food. Make more informed choices.</h1>
-        <p>
-          Check packaged food labels, barcodes, and restaurant dishes against your personal allergy profile — with transparent sources and clear, cautious guidance.
-        </p>
+        <h1>{t("authTagline")}</h1>
+        <p>{t("authDesc")}</p>
       </div>
       <div className="auth-aside-content" style={{ fontSize: "0.9rem", color: "#d7ece6" }}>
-        Built for clarity: we never mark unverified or incomplete information as safe.
+        {t("authTrustNote")}
       </div>
     </aside>
   );
@@ -45,6 +49,7 @@ function AuthAside() {
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { t } = useI18n();
   const nav = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -72,22 +77,22 @@ export function LoginPage() {
         <div className="auth-card">
           <Brand />
           <form className="card" onSubmit={submit}>
-            <h1>Welcome back</h1>
+            <h1>{t("loginTitle")}</h1>
             <p className="muted" style={{ marginBottom: "1.1rem" }}>
-              Sign in to check food against your allergy profile.
+              {t("loginSubtitle")}
             </p>
             <ErrorAlert error={error} />
-            <Field label="Email" required>
+            <Field label={t("emailLabel")} required>
               <input
                 type="email"
                 autoComplete="email"
                 required
-                placeholder="you@example.com"
+                placeholder={t("emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </Field>
-            <Field label="Password" required>
+            <Field label={t("passwordLabel")} required>
               <PasswordInput
                 required
                 autoComplete="current-password"
@@ -96,19 +101,19 @@ export function LoginPage() {
               />
             </Field>
             <button className="primary block" disabled={busy}>
-              {busy ? "Signing in…" : "Sign in"}
+              {busy ? t("signingInBtn") : t("signInBtn")}
             </button>
             <p style={{ marginTop: "1.1rem", textAlign: "center", fontSize: "0.95rem" }}>
-              New here? <Link to="/signup">Create an account</Link> ·{" "}
-              <Link to="/signup/restaurant">Register a restaurant</Link>
+              {t("newHere")} <Link to="/signup">{t("createAccountLink")}</Link> ·{" "}
+              <Link to="/signup/restaurant">{t("registerRestaurantLink")}</Link>
             </p>
             {import.meta.env.DEV && (
               <div
                 className="card-subtle"
                 style={{ marginTop: "0.9rem", padding: "0.75rem 0.9rem", fontSize: "0.84rem" }}
               >
-                <strong>Demo accounts:</strong> <code>customer@demo.allergyguard.app</code> or{" "}
-                <code>owner@demo.allergyguard.app</code> (password: <code>Demo1234!</code>)
+                <strong>{t("demoAccountsNote")}</strong> <code>customer@demo.allergyguard.app</code> /{" "}
+                <code>owner@demo.allergyguard.app</code> (<code>Demo1234!</code>)
               </div>
             )}
           </form>
@@ -120,6 +125,7 @@ export function LoginPage() {
 
 export function SignupPage() {
   const { acceptToken } = useAuth();
+  const { t } = useI18n();
   const nav = useNavigate();
   const [form, setForm] = useState({ full_name: "", email: "", password: "" });
   const [allergies, setAllergies] = useState<AllergySelection>({ allergen_codes: [], custom_allergies: [] });
@@ -130,7 +136,7 @@ export function SignupPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (none) {
-      setError(new Error("Choose at least one allergy. AllergyGuard checks food against these."));
+      setError(new Error(t("chooseAtLeastOneAllergy")));
       return;
     }
     setBusy(true);
@@ -157,11 +163,11 @@ export function SignupPage() {
         <div className="auth-card wide">
           <Brand />
           <form className="card" onSubmit={submit}>
-            <h1>Create your account</h1>
-            <p className="muted">Set up your profile once and every food check uses it automatically.</p>
+            <h1>{t("signupTitle")}</h1>
+            <p className="muted">{t("signupSubtitle")}</p>
             <ErrorAlert error={error} />
             <div className="grid-2">
-              <Field label="Your name" required>
+              <Field label={t("yourNameLabel")} required>
                 <input
                   required
                   autoComplete="name"
@@ -169,7 +175,7 @@ export function SignupPage() {
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })}
                 />
               </Field>
-              <Field label="Email" required>
+              <Field label={t("emailLabel")} required>
                 <input
                   type="email"
                   required
@@ -179,7 +185,7 @@ export function SignupPage() {
                 />
               </Field>
             </div>
-            <Field label="Password" hint="At least 8 characters." required>
+            <Field label={t("passwordLabel")} hint={t("passwordHint")} required>
               <PasswordInput
                 required
                 minLength={8}
@@ -188,14 +194,14 @@ export function SignupPage() {
                 onChange={(password) => setForm({ ...form, password })}
               />
             </Field>
-            <h2 style={{ marginTop: "0.5rem" }}>Your allergies</h2>
-            <p className="muted">Every check uses these automatically. You can update them anytime in My allergies.</p>
+            <h2 style={{ marginTop: "0.5rem" }}>{t("yourAllergiesHeading")}</h2>
+            <p className="muted">{t("yourAllergiesDesc")}</p>
             <AllergenPicker value={allergies} onChange={setAllergies} />
             <button className="primary block" style={{ marginTop: "1.25rem" }} disabled={busy}>
-              {busy ? "Creating account…" : "Create account"}
+              {busy ? t("creatingAccountBtn") : t("createAccountBtn")}
             </button>
             <p style={{ marginTop: "1rem", textAlign: "center" }}>
-              Already have an account? <Link to="/login">Sign in</Link>
+              {t("alreadyHaveAccount")} <Link to="/login">{t("signInBtn")}</Link>
             </p>
           </form>
         </div>
@@ -206,6 +212,7 @@ export function SignupPage() {
 
 export function RestaurantSignupPage() {
   const { acceptToken } = useAuth();
+  const { t } = useI18n();
   const nav = useNavigate();
   const [form, setForm] = useState({
     full_name: "",
@@ -243,38 +250,36 @@ export function RestaurantSignupPage() {
         <div className="auth-card wide">
           <Brand />
           <form className="card" onSubmit={submit}>
-            <h1>Register your restaurant</h1>
-            <p className="muted">
-              Manage menus, ingredients, allergen and cross-contact records, and review customer suggestions.
-            </p>
+            <h1>{t("restSignupTitle")}</h1>
+            <p className="muted">{t("restSignupSubtitle")}</p>
             <ErrorAlert error={error} />
             <div className="grid-2">
-              <Field label="Restaurant name" required>
+              <Field label={t("restNameLabel")} required>
                 <input required value={form.restaurant_name} onChange={set("restaurant_name")} />
               </Field>
-              <Field label="Cuisine">
-                <input value={form.cuisine} onChange={set("cuisine")} placeholder="e.g. Indian" />
+              <Field label={t("cuisineLabel")}>
+                <input value={form.cuisine} onChange={set("cuisine")} placeholder={t("cuisinePlaceholder")} />
               </Field>
-              <Field label="First branch name" required>
+              <Field label={t("firstBranchLabel")} required>
                 <input required value={form.branch_name} onChange={set("branch_name")} />
               </Field>
-              <Field label="City">
+              <Field label={t("cityLabel")}>
                 <input value={form.branch_city} onChange={set("branch_city")} />
               </Field>
             </div>
-            <Field label="Branch address">
+            <Field label={t("branchAddressLabel")}>
               <input value={form.branch_address} onChange={set("branch_address")} />
             </Field>
-            <h2 style={{ marginTop: "0.75rem" }}>Owner account</h2>
+            <h2 style={{ marginTop: "0.75rem" }}>{t("ownerAccountHeading")}</h2>
             <div className="grid-2">
-              <Field label="Your name" required>
+              <Field label={t("yourNameLabel")} required>
                 <input required value={form.full_name} onChange={set("full_name")} />
               </Field>
-              <Field label="Email" required>
+              <Field label={t("emailLabel")} required>
                 <input type="email" required value={form.email} onChange={set("email")} />
               </Field>
             </div>
-            <Field label="Password" hint="At least 8 characters." required>
+            <Field label={t("passwordLabel")} hint={t("passwordHint")} required>
               <PasswordInput
                 required
                 minLength={8}
@@ -284,10 +289,10 @@ export function RestaurantSignupPage() {
               />
             </Field>
             <button className="primary block" disabled={busy}>
-              {busy ? "Registering…" : "Register restaurant"}
+              {busy ? t("registeringRestBtn") : t("registerRestBtn")}
             </button>
             <p style={{ marginTop: "1rem", textAlign: "center" }}>
-              Already registered? <Link to="/login">Sign in</Link>
+              {t("alreadyRegistered")} <Link to="/login">{t("signInBtn")}</Link>
             </p>
           </form>
         </div>

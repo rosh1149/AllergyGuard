@@ -17,6 +17,15 @@
   --ag-accent-soft: #fdf3ec;
   --ag-accent-border: #ecc1a6;
 
+  /* ---- Supporting Ingredient-Inspired Accents ---- */
+  --ag-saffron: #c98a1d;
+  --ag-saffron-soft: #fcf6e8;
+  --ag-olive: #5d6d34;
+  --ag-olive-soft: #f2f5ea;
+  --ag-tomato: #c44536;
+  --ag-tomato-soft: #fdf1ef;
+  --ag-grain: #e8dfce;
+
   /* ---- Surfaces & Neutrals ---- */
   --ag-bg: #faf8f4;
   --ag-surface: #ffffff;
@@ -75,8 +84,8 @@
   --ag-notlisted-bar: #2563eb;
 
   /* ---- Typography Scale ---- */
-  --ag-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --ag-font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --ag-font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ag-font-display: "Fraunces", "Noto Sans Devanagari", Georgia, "Times New Roman", serif;
   --ag-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --ag-text-xs: 0.8125rem;   /* 13px - metadata only */

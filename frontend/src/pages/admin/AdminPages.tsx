@@ -5,21 +5,24 @@ import type { AuditEntry, ManufacturerSite, Metrics, SourceAdapterInfo, TraceDet
 import { RULE_LABELS, TraceView } from "../../components/ResultView";
 import { ReviewQueue } from "../../components/ReviewQueue";
 import { ErrorAlert, formatDate, OUTCOME_LABELS, Spinner } from "../../components/ui";
+import { useI18n } from "../../i18n/I18nContext";
 import type { Outcome } from "../../api/types";
 
 export function AdminLayout() {
+  const { t } = useI18n();
   return (
     <div className="dash">
-      <nav className="sidebar" aria-label="Administration">
-        <div className="rname">Administration</div>
-        <NavLink to="/admin" end>Monitoring</NavLink>
-        <NavLink to="/admin/review">Review queue</NavLink>
-        <NavLink to="/admin/knowledge">Knowledge base</NavLink>
-        <NavLink to="/admin/unresolved">Unidentified ingredients</NavLink>
-        <NavLink to="/admin/sources">Data sources</NavLink>
-        <NavLink to="/admin/manufacturers">Manufacturer sites</NavLink>
-        <NavLink to="/admin/traces">Check traces</NavLink>
-        <NavLink to="/admin/audit">Audit log</NavLink>
+      <nav className="sidebar" aria-label={t("navAdmin")}>
+        <div className="rname">{t("navAdmin")}</div>
+        <NavLink to="/admin" end>{t("adminMonitoring")}</NavLink>
+        <NavLink to="/admin/review">{t("adminReview")}</NavLink>
+        <NavLink to="/admin/knowledge">{t("adminKnowledge")}</NavLink>
+        <NavLink to="/admin/indian">{t("adminIndian")}</NavLink>
+        <NavLink to="/admin/unresolved">{t("adminUnresolved")}</NavLink>
+        <NavLink to="/admin/sources">{t("adminSources")}</NavLink>
+        <NavLink to="/admin/manufacturers">{t("adminManufacturers")}</NavLink>
+        <NavLink to="/admin/traces">{t("adminTraces")}</NavLink>
+        <NavLink to="/admin/audit">{t("adminAudit")}</NavLink>
       </nav>
       <main><Outlet /></main>
     </div>
@@ -66,28 +69,37 @@ export function MonitoringPage() {
           </div>
 
           <div className="grid-2">
-            <section className="card">
+            <section className="card stack-sm">
               <h2>Overall outcomes</h2>
-              <table><tbody>
-                {Object.entries(a.overall_outcomes).map(([o, n]) => (
-                  <tr key={o}><td><span className={`badge o-${o}`}>{OUTCOME_LABELS[o as Outcome] ?? o}</span></td><td>{n}</td><td>{pct(a.total ? n / a.total : null)}</td></tr>
-                ))}
-              </tbody></table>
+              <div className="viz-list">
+                {Object.entries(a.overall_outcomes).map(([o, n]) => {
+                  const share = a.total ? Math.round((n / a.total) * 100) : 0;
+                  return (
+                    <div key={o} className="viz-row">
+                      <span><span className={`badge o-${o}`}>{OUTCOME_LABELS[o as Outcome] ?? o}</span></span>
+                      <div className="viz-track" role="img" aria-label={`${OUTCOME_LABELS[o as Outcome] ?? o}: ${n} (${share}%)`}>
+                        <div className={`viz-fill o-${o}`} style={{ width: `${share}%` }} />
+                      </div>
+                      <small className="muted" style={{ whiteSpace: "nowrap" }}>{n} ({pct(a.total ? n / a.total : null)})</small>
+                    </div>
+                  );
+                })}
+              </div>
               <h3 style={{ marginTop: "1rem" }}>By pathway</h3>
-              <table><tbody>{Object.entries(a.by_kind).map(([k, n]) => <tr key={k}><td>{KIND[k] ?? k}</td><td>{n}</td></tr>)}</tbody></table>
+              <div className="table-wrap"><table><tbody>{Object.entries(a.by_kind).map(([k, n]) => <tr key={k}><td>{KIND[k] ?? k}</td><td>{n}</td></tr>)}</tbody></table></div>
             </section>
             <section className="card">
               <h2>Response time</h2>
-              <table>
+              <div className="table-wrap"><table>
                 <thead><tr><th>Pathway</th><th>Median</th><th>95th pct</th><th>Max</th></tr></thead>
                 <tbody>{Object.entries(a.latency_ms).map(([k, v]) => <tr key={k}><td>{KIND[k] ?? k}</td><td>{v.p50} ms</td><td>{v.p95} ms</td><td>{v.max} ms</td></tr>)}</tbody>
-              </table>
+              </table></div>
               <details style={{ marginTop: "0.8rem" }}>
                 <summary>By stage</summary>
-                <table>
+                <div className="table-wrap"><table>
                   <thead><tr><th>Stage</th><th>Median</th><th>95th pct</th></tr></thead>
                   <tbody>{Object.entries(a.stage_latency_ms).map(([k, v]) => <tr key={k}><td>{k.replace(/_/g, " ")}</td><td>{v.p50} ms</td><td>{v.p95} ms</td></tr>)}</tbody>
-                </table>
+                </table></div>
               </details>
             </section>
           </div>
@@ -115,8 +127,8 @@ export function MonitoringPage() {
               <span>Photo job time</span><span>{ms(m.image_jobs.duration_ms?.p50)} median · {ms(m.image_jobs.duration_ms?.p95)} P95 · waiting {ms(m.image_jobs.wait_ms?.p95)} P95</span>
               {m.process && (
                 <>
-                  <span>Server CPU</span><span>{m.process.cpu_seconds} s (OCR {m.process.cpu_seconds_ocr_processes} s) · average {pct(m.process.cpu_average_share)} of one core · {m.process.cpu_count} cores{m.process.load_average ? ` · load ${m.process.load_average.join(" / ")}` : ""}</span>
-                  <span>Server memory</span><span>{m.process.memory_rss_mb ?? "?"} MB now · {m.process.memory_peak_rss_mb} MB peak · {m.process.threads} threads</span>
+                  <span>Server CPU</span><span>{m.process.cpu_seconds != null ? `${m.process.cpu_seconds} s` : "n/a"} (OCR {m.process.cpu_seconds_ocr_processes != null ? `${m.process.cpu_seconds_ocr_processes} s` : "n/a"}) · average {pct(m.process.cpu_average_share)} of one core · {m.process.cpu_count} cores{m.process.load_average ? ` · load ${m.process.load_average.join(" / ")}` : ""}</span>
+                  <span>Server memory</span><span>{m.process.memory_rss_mb ?? "n/a"} MB now · {m.process.memory_peak_rss_mb ?? "n/a"} MB peak · {m.process.threads} threads</span>
                 </>
               )}
             </div>
@@ -403,6 +415,88 @@ export function TracesPage() {
           </tbody>
         </table></div>
       )}
+    </div>
+  );
+}
+
+export function IndianAdminPage() {
+  const [corrections, setCorrections] = useState<{ id: number; target_type: string; target_slug: string; correction_kind: string; note: string; status: string; evidence_url: string }[]>([]);
+  const [slug, setSlug] = useState("");
+  const [nameEn, setNameEn] = useState("");
+  const [nameMr, setNameMr] = useState("");
+  const [nameHi, setNameHi] = useState("");
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState<unknown>(null);
+
+  function load() {
+    api<typeof corrections>("/admin/indian/corrections").then(setCorrections).catch(setError);
+  }
+  useEffect(() => { load(); }, []);
+
+  async function decide(id: number, status: "approved" | "rejected" | "needs_info") {
+    try {
+      await api(`/admin/indian/corrections/${id}/decision`, { method: "POST", json: { status, reviewer_note: `Marked ${status} by admin` } });
+      load();
+    } catch (e) { setError(e); }
+  }
+
+  async function addIngredient(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg("");
+    try {
+      await api("/admin/indian/ingredients", {
+        method: "POST",
+        json: { slug, name_en: nameEn, name_mr: nameMr, name_hi: nameHi, verification_status: "verified" },
+      });
+      setMsg(`Saved ingredient '${slug}'.`);
+      setSlug(""); setNameEn(""); setNameMr(""); setNameHi("");
+    } catch (err) { setError(err); }
+  }
+
+  return (
+    <div className="stack">
+      <h1>Indian Knowledge &amp; Community Corrections</h1>
+      <ErrorAlert error={error} />
+      {msg && <div className="alert success">{msg}</div>}
+      <div className="card">
+        <h2>Pending &amp; Recent Community Corrections</h2>
+        {corrections.length === 0 ? <p className="muted">No community corrections submitted yet.</p> : (
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>ID</th><th>Target</th><th>Kind</th><th>Note</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {corrections.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.id}</td>
+                    <td>{c.target_type}: {c.target_slug || "–"}</td>
+                    <td>{c.correction_kind}</td>
+                    <td>{c.note} {c.evidence_url && <small className="muted">({c.evidence_url})</small>}</td>
+                    <td><span className="pill">{c.status}</span></td>
+                    <td className="row" style={{ gap: "0.35rem" }}>
+                      {c.status === "pending" && (
+                        <>
+                          <button type="button" className="small primary" onClick={() => decide(c.id, "approved")}>Approve</button>
+                          <button type="button" className="small secondary" onClick={() => decide(c.id, "rejected")}>Reject</button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <form className="card" onSubmit={addIngredient}>
+        <h2>Add / Update Indian Ingredient</h2>
+        <div className="grid-2">
+          <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="slug (e.g. kokum)" required />
+          <input value={nameEn} onChange={(e) => setNameEn(e.target.value)} placeholder="English name" required />
+          <input value={nameMr} onChange={(e) => setNameMr(e.target.value)} placeholder="Marathi name" />
+          <input value={nameHi} onChange={(e) => setNameHi(e.target.value)} placeholder="Hindi name" />
+        </div>
+        <button type="submit" className="primary" style={{ marginTop: "0.75rem" }}>Save Verified Entry</button>
+      </form>
     </div>
   );
 }
