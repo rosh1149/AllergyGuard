@@ -34,7 +34,7 @@ const log = (...a) => console.log(...a);
   await page.click('button:has-text("Check ingredients")');
   await page.waitForSelector(".verdict");
   log("text check verdict:", (await page.locator(".verdict h2").innerText()));
-  log("  cards:", await page.locator(".allergen-card .badge").allInnerTexts());
+  log("  cards:", await page.locator(".glance-row").allInnerTexts().then((r) => r.map((x) => x.replace(/\s+/g, " "))));
   await shot("02-text-result");
 
   // Packaged photo
@@ -44,7 +44,7 @@ const log = (...a) => console.log(...a);
   await page.click('button:has-text("Check this product")');
   await page.waitForSelector(".verdict", { timeout: 60000 });
   log("packaged verdict:", await page.locator(".verdict h2").innerText());
-  log("  cards:", await page.locator(".allergen-card").evaluateAll((els) => els.map((e) => e.querySelector("strong").innerText + " = " + e.querySelector(".badge").innerText)));
+  log("  cards:", await page.locator(".glance-row").evaluateAll((els) => els.map((e) => e.querySelector(".glance-name").innerText.trim() + " = " + e.querySelector(".glance-label").innerText)));
   log("  limitations:", await page.locator("section.card:has(h3:text('Limitations')) li").allInnerTexts());
   await shot("03-packaged-result");
 
@@ -57,7 +57,7 @@ const log = (...a) => console.log(...a);
   await page.click('button:has-text("Check this dish")');
   await page.waitForSelector(".verdict");
   log("butter chicken verdict:", await page.locator(".verdict h2").innerText());
-  log("  cards:", await page.locator(".allergen-card").evaluateAll((els) => els.map((e) => e.querySelector("strong").innerText + " = " + e.querySelector(".badge").innerText)));
+  log("  cards:", await page.locator(".glance-row").evaluateAll((els) => els.map((e) => e.querySelector(".glance-name").innerText.trim() + " = " + e.querySelector(".glance-label").innerText)));
   log("  ask staff:", (await page.locator(".checklist li").allInnerTexts()).length, "questions");
   await shot("04-restaurant-result");
 
@@ -165,7 +165,7 @@ const log = (...a) => console.log(...a);
   await page.selectOption('select:has(option:text("Not sure / not listed"))', { label: "Main: Chana Masala" });
   await page.click('button:has-text("Check this dish")');
   await page.waitForSelector(".verdict");
-  log("chana after confirm:", await page.locator(".allergen-card").evaluateAll((els) => els.map((e) => e.querySelector("strong").innerText + " = " + e.querySelector(".badge").innerText)));
+  log("chana after confirm:", await page.locator(".glance-row").evaluateAll((els) => els.map((e) => e.querySelector(".glance-name").innerText.trim() + " = " + e.querySelector(".glance-label").innerText)));
   await page.click('nav >> text=My suggestions');
   await page.waitForSelector(".card .badge");
   log("my suggestion status:", await page.locator(".card .badge").first().innerText());
@@ -191,7 +191,7 @@ const log = (...a) => console.log(...a);
   await mp.fill("textarea", "flour, egg, kiwi, sugar");
   await mp.click('button:has-text("Check ingredients")');
   await mp.waitForSelector(".verdict");
-  log("mobile result:", await mp.locator(".allergen-card").evaluateAll((els) => els.map((e) => e.querySelector("strong").innerText.trim() + " = " + e.querySelector(".badge").innerText)));
+  log("mobile result:", await mp.locator(".glance-row").evaluateAll((els) => els.map((e) => e.querySelector(".glance-name").innerText.trim() + " = " + e.querySelector(".glance-label").innerText)));
   const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   log("mobile horizontal overflow:", overflow);
   await mp.screenshot({ path: `${S}/shots/13-mobile-result.png`, fullPage: true });

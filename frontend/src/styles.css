@@ -260,3 +260,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 @media (max-width: 900px) { .cc-row { grid-template-columns: 1fr 1fr; } .cc-row input { grid-column: 1 / -1; } }
 
 .location-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; }
+
+.glance-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.glance-row { display: grid; grid-template-columns: minmax(6rem, 10rem) 8.5rem 1fr; gap: 0.2rem 0.8rem; align-items: baseline;
+  border: 1px solid; border-left-width: 5px; border-radius: var(--radius-sm); padding: 0.65rem 0.9rem; }
+.glance-name { font-weight: 700; }
+.glance-label { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.78rem; }
+.glance-what { color: var(--text); }
+@media (max-width: 560px) { .glance-row { grid-template-columns: 1fr auto; } .glance-what { grid-column: 1 / -1; } }

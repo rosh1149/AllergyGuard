@@ -365,6 +365,10 @@ cd backend && python -m app.evaluation
 - **Check traces** for administrators (`/admin/traces`, `GET /api/admin/assessments`): timing and
   processing stages of recent checks, with no customer, ingredients or allergens shown.
 - **Test matrix**: `docs/TEST_MATRIX.md`.
+- **Short answer first**: every result opens with one line per allergy the customer listed (Found, May be
+  there, Can't tell, Not found) and where it was found, most serious first. "Not found" always carries
+  "not in the verified records (this does not prove it is absent)". The per-allergy evidence is behind
+  "Show details" (remembered); limitations, conflicts and the disclaimer are always visible.
 - **Restaurant location**: branches carry coordinates (set by the owner, "use this device's location"
   or typed). Customers can press "Use my location" on the restaurant page to see same-named restaurants
   ranked by distance. The position is sent in a request body, used for that search only, and never stored

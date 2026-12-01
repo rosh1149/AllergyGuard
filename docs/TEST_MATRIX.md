@@ -109,6 +109,7 @@ Legend: **T** = pytest file::test, **B** = benchmark dataset (release gate), **E
 | Requirement | Covered by |
 |---|---|
 | Customer checks, results with "Why", history, profile, feedback | E walkthrough.cjs, step_g.cjs |
+| Short answer first: one row per listed allergy, most serious first; "Not found" always carries its caveat; details collapsible and remembered; limitations and disclaimer always visible; same view in history; phone layout | E browser run of the at-a-glance result (no unit-test framework on the frontend) |
 | Restaurant dashboard: menu, recipe editor, versions, feedback, review | E step_g.cjs |
 | Admin: monitoring (incl. CPU/memory), review queues, sources, manufacturer sites, check traces, audit | E step_g.cjs; check traces page verified in a browser for Stage 5 |
 

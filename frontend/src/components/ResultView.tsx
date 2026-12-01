@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { AllergenAssessment, AnalysisResult, EvidenceRef, Outcome, SourceSummary, StageRecord, Step } from "../api/types";
 import { formatDate, OUTCOME_LABELS, OutcomeBadge } from "./ui";
@@ -209,8 +210,83 @@ export function TraceView({ trace, duration, knowledgeVersion }: { trace: StageR
   );
 }
 
+// ---- the short answer: one line per allergy the customer listed ----
+
+const GLANCE_LABEL: Record<Outcome, string> = {
+  PRESENT: "Found",
+  POSSIBLE_CROSS_CONTACT: "May be there",
+  UNKNOWN: "Can't tell",
+  NOT_LISTED_IN_VERIFIED_RECORDS: "Not found",
+};
+const SEVERITY: Outcome[] = ["PRESENT", "POSSIBLE_CROSS_CONTACT", "UNKNOWN", "NOT_LISTED_IN_VERIFIED_RECORDS"];
+
+function shorten(t: string, n = 80): string {
+  const x = t.replace(/\s+/g, " ").trim();
+  return x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x;
+}
+
+/** What was found and where, in a few words. Never says an allergen is absent, only "not found in the records". */
+export function glanceText(a: AllergenAssessment): string {
+  const names = (kinds: string[]) => [...new Set(a.evidence.filter((e) => kinds.includes(e.kind)).map((e) => e.ingredient).filter(Boolean))];
+  const list = (xs: string[]) => (xs.length > 3 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : xs.join(", "));
+  switch (a.outcome) {
+    case "PRESENT": {
+      const ing = names(["presence"]);
+      if (ing.length) return `in ${list(ing)}`;
+      return a.evidence.some((e) => e.kind === "declared") ? "declared as an allergen by the source" : "found in the ingredients";
+    }
+    case "POSSIBLE_CROSS_CONTACT": {
+      const d = [...new Set(a.evidence.filter((e) => e.kind === "cross_contact" || e.kind === "candidate_cross_contact").map((e) => e.detail).filter(Boolean))];
+      return d.length ? `possible cross-contact: ${shorten(d.slice(0, 2).join("; "))}` : "possible cross-contact";
+    }
+    case "UNKNOWN": {
+      const ing = names(["possible_source", "candidate"]);
+      return ing.length ? `not enough information: ${list(ing)} may contain it` : "not enough reliable information to say";
+    }
+    default:
+      return "not in the verified records (this does not prove it is absent)";
+  }
+}
+
+function AtAGlance({ items }: { items: AllergenAssessment[] }) {
+  const sorted = [...items].sort((a, b) => SEVERITY.indexOf(a.outcome) - SEVERITY.indexOf(b.outcome));
+  return (
+    <section aria-label="Your allergies at a glance">
+      <h3>Your allergies</h3>
+      <ul className="glance-list">
+        {sorted.map((a) => (
+          <li key={a.code} className={`glance-row o-${a.outcome}`}>
+            <span className="glance-name">{a.name}{a.is_custom && <small> (custom)</small>}</span>
+            <span className="glance-label">{GLANCE_LABEL[a.outcome]}</span>
+            <span className="glance-what">{glanceText(a)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const DETAILS_KEY = "allergyguard.resultDetails";
+function readDetailsPref(): boolean {
+  try {
+    return localStorage.getItem(DETAILS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function ResultView({ result, saved = true }: { result: AnalysisResult; saved?: boolean }) {
   const o = result.overall_outcome;
+  const [details, setDetails] = useState(readDetailsPref);
+  const toggle = () => {
+    const next = !details;
+    setDetails(next);
+    try {
+      localStorage.setItem(DETAILS_KEY, next ? "1" : "0");
+    } catch {
+      // Storage unavailable: the choice lasts until the page is closed.
+    }
+  };
   return (
     <div className="stack" aria-live="polite">
       <div className={`verdict o-${o}`}>
@@ -231,14 +307,22 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
         )}
       </div>
 
-      <section>
-        <h3>Your allergies</h3>
-        <div className="allergen-list">
-          {result.your_allergens.map((a) => (
-            <AllergenCard key={a.code} a={a} />
-          ))}
-        </div>
-      </section>
+      <AtAGlance items={result.your_allergens} />
+
+      <div>
+        <button type="button" className="small" aria-expanded={details} aria-controls="result-details" onClick={toggle}>
+          {details ? "Hide details" : "Show details: why, and the evidence"}
+        </button>
+      </div>
+      {details && (
+        <section id="result-details" aria-label="Details for each allergy">
+          <div className="allergen-list">
+            {result.your_allergens.map((a) => (
+              <AllergenCard key={a.code} a={a} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {result.other_allergens.length > 0 && (
         <section>
