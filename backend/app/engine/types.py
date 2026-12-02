@@ -187,7 +187,7 @@ class EvidenceRef(BaseModel):
     matched_term: str = ""
     detail: str = ""
     matched_as: str = ""  # the normalized text, when it differs from what was written ("caseln" -> "casein")
-    match_method: str = ""  # exact | spelling | ocr_correction | fuzzy | qualified
+    match_method: str = ""  # exact | spelling | ocr_correction | fuzzy | semantic | qualified
     concept: str = ""  # ingredient concept slug, when the finding came through the knowledge layer
     relationship_path: str = ""  # e.g. "sodium caseinate, derived from casein, is a milk protein, ..."
     certainty: str = ""  # definite | possible (concept relationships)
@@ -195,6 +195,7 @@ class EvidenceRef(BaseModel):
     foodon_id: str | None = None  # of the matched concept, when it has one
     allergen_category: str = ""  # the regulated allergen category the finding maps to
     match_confidence: float | None = None
+    needs_confirmation: bool = False
     # Provenance copied from the source, so each finding stands on its own.
     source_reference: str = ""
     source_verification: str = ""
@@ -214,8 +215,11 @@ class IngredientResolution(BaseModel):
     parent: str | None = None
     # allergen_linked | possible_allergen | ambiguous_source | no_known_allergen | unresolved | class_name
     status: str
-    match_method: str = "exact"  # exact | spelling | ocr_correction | fuzzy | qualified | none
+    match_method: str = "exact"  # exact | spelling | ocr_correction | fuzzy | semantic | qualified | none
     match_confidence: float = 1.0
+    needs_confirmation: bool = False
+    semantic_score: float | None = None
+    semantic_backend: str | None = None
     corrections: list[str] = Field(default_factory=list)
     suggestion: str | None = None  # an unaccepted guess for an unresolved item
     candidates: list[str] = Field(default_factory=list)  # close matches considered but not accepted
@@ -286,6 +290,19 @@ class SourceSummary(BaseModel):
     unresolved_items: list[str] = Field(default_factory=list)
 
 
+class ExtractedEntity(BaseModel):
+    text: str
+    normalized: str
+    label: str  # INGREDIENT | ALLERGEN_TERM | ADDITIVE | DERIVATIVE | QUANTITY
+    start: int
+    end: int
+    method: str
+    confidence: float
+    allergen_hint: str | None = None
+    concept_slug: str | None = None
+    foodon_id: str | None = None
+
+
 class AnalysisResult(BaseModel):
     overall_outcome: Outcome
     overall_label: str
@@ -297,6 +314,7 @@ class AnalysisResult(BaseModel):
     limitations: list[str]
     nonspecific_ingredients: list[str]
     ingredients: list[IngredientResolution] = Field(default_factory=list)
+    extracted_entities: list[ExtractedEntity] = Field(default_factory=list)
     knowledge_version: int = 0
     assessment_id: int | None = None  # the stored record of this assessment (set by the service)
     evaluated_at: datetime | None = None
@@ -305,6 +323,7 @@ class AnalysisResult(BaseModel):
     duration_ms: int | None = None
     explanation: str = ""
     explanation_source: str = "template"  # template | llm
+    explanation_grounding: dict = Field(default_factory=dict)
     disclaimer: str = (
         "AllergyGuard reports the evidence it found and what is still unknown. It does not certify "
         "food as safe and is not medical advice. Always check with the manufacturer or restaurant "

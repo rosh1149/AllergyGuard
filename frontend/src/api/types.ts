@@ -49,6 +49,7 @@ export interface EvidenceRef {
   matched_as?: string;
   match_method?: string;
   match_confidence?: number | null;
+  needs_confirmation?: boolean;
   concept?: string;
   relationship_path?: string;
   certainty?: string;
@@ -203,6 +204,19 @@ export interface AwarenessCard {
   verification_status: string;
 }
 
+export interface ExtractedEntity {
+  text: string;
+  normalized: string;
+  label: "INGREDIENT" | "ALLERGEN_TERM" | "ADDITIVE" | "DERIVATIVE" | "QUANTITY" | string;
+  start: number;
+  end: number;
+  method: string;
+  confidence: number;
+  allergen_hint?: string | null;
+  concept_slug?: string | null;
+  foodon_id?: string | null;
+}
+
 export interface AnalysisResult {
   overall_outcome: Outcome;
   overall_label: string;
@@ -213,8 +227,16 @@ export interface AnalysisResult {
   conflicts: Conflict[];
   limitations: string[];
   nonspecific_ingredients: string[];
+  extracted_entities?: ExtractedEntity[];
   explanation: string;
   explanation_source: "template" | "llm";
+  explanation_grounding?: {
+    mode?: string;
+    llm_available?: boolean;
+    evidence_items?: number;
+    foodon_concepts?: number;
+    manual_confirmation_needed?: boolean;
+  };
   disclaimer: string;
   knowledge_version?: number;
   assessment_id?: number | null;

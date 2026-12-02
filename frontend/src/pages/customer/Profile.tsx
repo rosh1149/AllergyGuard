@@ -43,35 +43,39 @@ export function ProfilePage() {
         <p className="muted" style={{ margin: 0 }}>{t("yourAllergiesPageSubtitle")}</p>
       </div>
 
-      <section className="card">
-        <ErrorAlert error={error} />
-        {saved && <Alert kind="success">{t("allergiesSavedMsg")}</Alert>}
-        <AllergenPicker
-          value={sel}
-          onChange={(v) => {
-            setSel(v);
-            setSaved(false);
-          }}
-        />
-        <button
-          type="button"
-          className="primary"
-          style={{ marginTop: "1.1rem" }}
-          onClick={save}
-          disabled={busy || (sel.allergen_codes.length === 0 && sel.custom_allergies.length === 0)}
-        >
-          {busy ? t("saving") : t("saveAllergiesBtn")}
-        </button>
-      </section>
+      <div className="profile-layout">
+        <section className="card">
+          <ErrorAlert error={error} />
+          {saved && <Alert kind="success">{t("allergiesSavedMsg")}</Alert>}
+          <AllergenPicker
+            value={sel}
+            onChange={(v) => {
+              setSel(v);
+              setSaved(false);
+            }}
+          />
+          <button
+            type="button"
+            className="primary"
+            style={{ marginTop: "1.1rem" }}
+            onClick={save}
+            disabled={busy || (sel.allergen_codes.length === 0 && sel.custom_allergies.length === 0)}
+          >
+            {busy ? t("saving") : t("saveAllergiesBtn")}
+          </button>
+        </section>
 
-      <section className="card">
-        <h2>{t("accountSectionTitle")}</h2>
-        <p className="muted" style={{ margin: 0 }}>
-          {t("signedInAs")} <strong>{user?.full_name}</strong> ({user?.email})
-        </p>
-      </section>
+        <div className="stack">
+          <section className="card">
+            <h2>{t("accountSectionTitle")}</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              {t("signedInAs")} <strong>{user?.full_name}</strong> ({user?.email})
+            </p>
+          </section>
 
-      <YourData />
+          <YourData />
+        </div>
+      </div>
     </div>
   );
 }

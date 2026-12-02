@@ -104,8 +104,10 @@ function describe(p: Proposal): string {
       return `"${d.alias}" is another name for ${d.concept}`;
     case "relation":
       return `${d.subject} ${String(d.relation).replace(/_/g, " ")} ${d.object ?? `allergen ${d.allergen}`} (${d.certainty ?? "definite"})`;
-    case "allergen_term":
-      return d.kind === "exclusion" ? `"${d.term}" is NOT ${d.allergen} (look-alike)` : `"${d.term}" means ${d.allergen}`;
+    case "allergen_term": {
+      const allergenLabel = d.allergen ?? d.allergen_code ?? "unknown allergen";
+      return d.kind === "exclusion" ? `"${d.term}" is NOT ${allergenLabel} (look-alike)` : `"${d.term}" means ${allergenLabel}`;
+    }
     case "regulatory_entry":
       return `${d.jurisdiction} list: ${d.allergen} labelled "${d.label_name}"`;
     case "foodon_mapping":

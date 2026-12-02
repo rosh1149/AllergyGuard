@@ -370,6 +370,7 @@ def _passport_payload(db: Session, user: User, passport: AllergyPassport) -> dic
             "alternative_names": c.alternative_names if c else [],
         })
     return {
+        "holder_name": user.full_name,
         "preferred_language": passport.preferred_language,
         "custom_notes": passport.custom_notes,
         "emergency_contact": passport.emergency_contact,

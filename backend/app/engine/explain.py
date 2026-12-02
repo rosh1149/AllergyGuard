@@ -75,7 +75,31 @@ _FORBIDDEN = re.compile(
 
 def _llm_payload(result: AnalysisResult) -> str:
     def brief(a):
-        return {"allergen": a.name, "outcome": a.outcome_label, "reasons": a.reasons}
+        return {
+            "allergen": a.name,
+            "outcome": a.outcome_label,
+            "reasons": a.reasons,
+            "evidence": [
+                {
+                    "ingredient": e.ingredient,
+                    "matched_as": e.matched_as or e.matched_term,
+                    "match_method": e.match_method,
+                    "concept": e.concept,
+                    "foodon_id": e.foodon_id,
+                    "relationship_path": e.relationship_path,
+                    "certainty": e.certainty,
+                    "source_name": e.source_name,
+                    "needs_confirmation": e.needs_confirmation,
+                }
+                for e in a.evidence[:8]
+            ],
+        }
+
+    foodon_refs = [
+        {"ingredient": ing.original_text, "concept": ing.concept_name or ing.concept, "foodon_id": ing.foodon_id}
+        for ing in result.ingredients
+        if ing.foodon_id
+    ][:12]
 
     return json.dumps(
         {
@@ -83,6 +107,7 @@ def _llm_payload(result: AnalysisResult) -> str:
             "overall_outcome": result.overall_label,
             "your_allergens": [brief(a) for a in result.your_allergens],
             "other_allergens_found": [brief(a) for a in result.other_allergens],
+            "retrieved_kb_foodon_context": foodon_refs,
             "conflicts": [c.description for c in result.conflicts],
             "limitations": result.limitations,
             "sources": [{"name": s.name, "type": s.type_label} for s in result.sources],
@@ -136,8 +161,20 @@ def llm_explanation(result: AnalysisResult) -> str | None:
 
 def add_explanation(result: AnalysisResult, use_llm: bool = True) -> AnalysisResult:
     text = llm_explanation(result) if use_llm else None
+    evidence_count = sum(len(a.evidence) for a in result.your_allergens)
+    foodon_count = sum(1 for ing in result.ingredients if ing.foodon_id)
+    needs_conf = any(ing.needs_confirmation for ing in result.ingredients)
     if text:
         result.explanation, result.explanation_source = text, "llm"
+        mode = "claude_rag"
     else:
         result.explanation, result.explanation_source = template_explanation(result), "template"
+        mode = "deterministic_template"
+    result.explanation_grounding = {
+        "mode": mode,
+        "llm_available": bool(text),
+        "evidence_items": evidence_count,
+        "foodon_concepts": foodon_count,
+        "manual_confirmation_needed": needs_conf,
+    }
     return result

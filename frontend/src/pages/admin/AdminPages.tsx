@@ -24,7 +24,7 @@ export function AdminLayout() {
         <NavLink to="/admin/traces">{t("adminTraces")}</NavLink>
         <NavLink to="/admin/audit">{t("adminAudit")}</NavLink>
       </nav>
-      <main><Outlet /></main>
+      <div className="dash-content"><Outlet /></div>
     </div>
   );
 }

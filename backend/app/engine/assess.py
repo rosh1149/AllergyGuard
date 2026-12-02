@@ -30,6 +30,7 @@ from itertools import combinations
 from app.engine.knowledge import KnowledgeBase, custom_match
 from app.engine.ablation import current as current_ablation
 from app.engine.rules import rules_for
+from app.engine.ner import extract_entities
 from app.engine.normalize import NormalizedIngredient, normalize_ingredients
 from app.engine.text import (
     is_nonspecific,
@@ -53,6 +54,7 @@ from app.engine.types import (
     Conflict,
     EvidenceRef,
     EvidenceSource,
+    ExtractedEntity,
     IngredientResolution,
     Outcome,
     SourceSummary,
@@ -189,6 +191,7 @@ def _ref(
         matched_as=n.text if n is not None and n.text != n.original else "",
         match_method=n.method if n is not None else "",
         match_confidence=n.confidence if n is not None else None,
+        needs_confirmation=n.needs_confirmation if n is not None else False,
         source_reference=p.src.reference,
         source_verification=p.src.verification,
         source_as_of=p.src.as_of,
@@ -649,6 +652,36 @@ def assess(
     t4 = time.perf_counter()
     trace = list(ctx.stages) + _engine_stages(prepared, conflicts, eligible, list_mismatch, yours,
                                               (t0, t1, t2, t3, t4), ctx.identity_confidence)
+    extracted_entities: list[ExtractedEntity] = []
+    seen_ent: set[tuple[str, int, int, str]] = set()
+    for p in prepared:
+        raw_txt = p.src.ingredients_text or ", ".join(p.src.ingredients)
+        if not raw_txt:
+            continue
+        ner_res = extract_entities(raw_txt, kb)
+        for ent in ner_res.entities:
+            ek = (ent.normalized, ent.start, ent.end, ent.label)
+            if ek in seen_ent:
+                continue
+            seen_ent.add(ek)
+            extracted_entities.append(
+                ExtractedEntity(
+                    text=ent.text,
+                    normalized=ent.normalized,
+                    label=ent.label,
+                    start=ent.start,
+                    end=ent.end,
+                    method=ent.method,
+                    confidence=ent.confidence,
+                    allergen_hint=ent.allergen_hint,
+                    concept_slug=ent.concept_slug,
+                    foodon_id=ent.foodon_id,
+                )
+            )
+    if any(n.needs_confirmation for p in prepared for n in p.normalized):
+        limitations.append(
+            "One or more ingredients were matched using OCR, fuzzy, or semantic inference and should be confirmed against the original label."
+        )
     return AnalysisResult(
         trace=trace,
         overall_outcome=overall,
@@ -661,6 +694,7 @@ def assess(
         limitations=_dedupe(limitations),
         nonspecific_ingredients=nonspecific,
         ingredients=[resolution_out(kb, p.src.id, n) for p in prepared for n in p.normalized],
+        extracted_entities=extracted_entities,
         knowledge_version=kb.version,
         evaluated_at=now,
     )
@@ -742,6 +776,9 @@ def resolution_out(kb: KnowledgeBase, source_id: str, n: NormalizedIngredient) -
         status=r.status if r else ("list_note" if n.role == "list_note" else "class_name"),
         match_method=n.method,
         match_confidence=n.confidence,
+        needs_confirmation=n.needs_confirmation,
+        semantic_score=n.semantic_score,
+        semantic_backend=n.semantic_backend,
         corrections=n.corrections,
         suggestion=n.suggestion,
         concept=concept.slug if concept else None,

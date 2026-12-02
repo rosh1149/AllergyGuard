@@ -112,9 +112,15 @@ def _seed_demo_admins(db: Session) -> list[User]:
 
 
 def seed_demo(db: Session) -> None:
+    from app.core.config import get_settings
+    from app.seed.demo_extended import seed_extended_demo
+
+    if get_settings().environment == "production":
+        raise RuntimeError("Refusing to seed demo data when ENVIRONMENT=production.")
     if db.scalar(select(User).where(User.email == DEMO_OWNER_EMAIL)):
         if _seed_demo_admins(db):  # databases created before the knowledge administrators existed
             db.commit()
+        seed_extended_demo(db)
         return
     allergens = {a.code: a for a in db.scalars(select(Allergen)).all()}
 
@@ -179,4 +185,5 @@ def seed_demo(db: Session) -> None:
         db.flush()
         _recipe(db, allergens, item, ingredients, cross, owner.id)
     db.commit()
+    seed_extended_demo(db)
     log.info("Seeded demo data (demo accounts are listed in the README)")

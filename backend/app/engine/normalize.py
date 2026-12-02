@@ -71,7 +71,7 @@ class NormalizedIngredient:
     # ingredient | compound | component | class_label | qualified | source_qualifier
     role: str
     parent: str | None
-    method: str  # exact | spelling | ocr_correction | fuzzy | qualified | none
+    method: str  # exact | spelling | ocr_correction | fuzzy | semantic | qualified | none
     confidence: float
     resolution: ItemResolution | None
     corrections: list[str] = field(default_factory=list)
@@ -79,6 +79,9 @@ class NormalizedIngredient:
     candidates: list[str] = field(default_factory=list)  # close matches considered but not accepted
     unresolved_reasons: list[str] = field(default_factory=list)  # why the text could not be identified
     incomplete: str = ""  # the component list of this item looks cut off or open-ended
+    needs_confirmation: bool = False  # true when OCR/fuzzy/semantic inference should be confirmed
+    semantic_score: float | None = None
+    semantic_backend: str | None = None
 
     @property
     def counts(self) -> bool:
@@ -348,7 +351,8 @@ def normalize_item(kb: KnowledgeBase, original: str, role: str, parent: str | No
                 r2 = _resolve(kb, apply_spelling(fixed))
                 if r2.status != "unresolved" and _allergens(res) <= _allergens(r2):
                     return NormalizedIngredient(original, apply_spelling(fixed), role, parent, "ocr_correction",
-                                                CONFIDENCE["ocr_correction"], r2, corrections + notes)
+                                                CONFIDENCE["ocr_correction"], r2, corrections + notes,
+                                                needs_confirmation=True)
         return NormalizedIngredient(original, spelled, role, parent, method, CONFIDENCE[method], res, corrections)
 
     attempts: list[tuple[str, str, list[str], float]] = []
@@ -364,12 +368,67 @@ def normalize_item(kb: KnowledgeBase, original: str, role: str, parent: str | No
     for cand, how, notes, conf in attempts:
         r = _resolve(kb, cand)
         if r.status in ("allergen_linked", "possible_allergen"):
-            return NormalizedIngredient(original, cand, role, parent, how, conf, r, corrections + notes)
+            return NormalizedIngredient(
+                original, cand, role, parent, how, conf, r, corrections + notes,
+                needs_confirmation=(conf < 0.9),
+            )
         if r.status != "unresolved" and suggestion is None:
             suggestion = cand  # a harmless guess: kept as a suggestion only
-    return NormalizedIngredient(original, spelled, role, parent, "none", 0.0, res, corrections, suggestion,
-                                candidates=([suggestion] if suggestion else []) + [c for c in fuzzy_candidates(kb, spelled) if c != suggestion],
-                                unresolved_reasons=_why_unresolved(kb, spelled, suggestion, fuzzy_candidates(kb, spelled)))
+
+    # Semantic matching stage (runs only when exact, spelling, OCR, and fuzzy did not resolve).
+    # Safety guard: if the text matches a known look-alike exclusion (e.g. "shea butter", "coconut milk"),
+    # never override it with a semantic guess.
+    if not any(pat.search(spelled) for _, _, pat in kb._exclusions):
+        from app.engine.semantic import semantic_match
+
+        sem = semantic_match(kb, spelled)
+    else:
+        from app.engine.semantic import SemanticMatch
+
+        sem = SemanticMatch(spelled, None, None, 0.0, 0.0, "disabled", "none", False)
+    sem_score = sem.score if sem.score > 0 else None
+    sem_backend = sem.backend if sem.backend != "disabled" else None
+    sem_candidates = [c.phrase for c in sem.candidates]
+    if sem.match_status == "semantic" and sem.matched_phrase:
+        r_sem = _resolve(kb, sem.matched_phrase)
+        if r_sem.status in ("allergen_linked", "possible_allergen"):
+            return NormalizedIngredient(
+                original,
+                sem.matched_phrase,
+                role,
+                parent,
+                "semantic",
+                round(min(max(sem.score * 0.85, 0.5), 0.85), 2),
+                r_sem,
+                corrections + ([sem.explanation] if sem.explanation else []),
+                needs_confirmation=True,
+                semantic_score=sem_score,
+                semantic_backend=sem_backend,
+            )
+        if r_sem.status != "unresolved" and suggestion is None:
+            # Safety rule: semantic similarity never proves an unknown ingredient is harmless.
+            suggestion = sem.matched_phrase
+
+    all_candidates = ([suggestion] if suggestion else []) + [
+        c for c in (fuzzy_candidates(kb, spelled) + sem_candidates) if c != suggestion
+    ]
+    all_candidates = list(dict.fromkeys(all_candidates))
+    return NormalizedIngredient(
+        original,
+        spelled,
+        role,
+        parent,
+        "none",
+        0.0,
+        res,
+        corrections,
+        suggestion,
+        candidates=all_candidates,
+        unresolved_reasons=_why_unresolved(kb, spelled, suggestion, all_candidates),
+        needs_confirmation=bool(all_candidates or sem.needs_confirmation),
+        semantic_score=sem_score,
+        semantic_backend=sem_backend,
+    )
 
 
 def _why_unresolved(kb: KnowledgeBase, text: str, suggestion: str | None, close: list[str]) -> list[str]:
@@ -397,7 +456,7 @@ def _qualify(kb: KnowledgeBase, head: NormalizedIngredient, kids: list[Normalize
         return False
     if not any(kb.concepts[c.slug].ambiguous_source for c in head.resolution.concepts):
         return False
-    if any(k.resolution is None or not k.resolution.concepts or k.method in ("ocr_correction", "fuzzy") for k in kids):
+    if any(k.resolution is None or not k.resolution.concepts or k.method in ("ocr_correction", "fuzzy", "semantic") for k in kids):
         return False
     head_concept = kb.concepts[head.resolution.concepts[0].slug]
     if head_concept.concept_type in ("prepared_food", "general_term"):
@@ -448,7 +507,18 @@ def normalize_ingredients(kb: KnowledgeBase, text: str, ocr: bool = False) -> li
     s = get_settings()
     from app.engine.ablation import current
 
-    key = (text, ocr, s.fuzzy_phrase_threshold, s.fuzzy_word_threshold, s.fuzzy_min_length, s.fuzzy_margin, current())
+    key = (
+        text,
+        ocr,
+        s.fuzzy_phrase_threshold,
+        s.fuzzy_word_threshold,
+        s.fuzzy_min_length,
+        s.fuzzy_margin,
+        s.semantic_enabled,
+        s.semantic_backend,
+        s.semantic_threshold,
+        current(),
+    )
     with _cache_lock:
         cache: OrderedDict = kb.__dict__.setdefault("_normalize_cache", OrderedDict())
         hit = cache.get(key)

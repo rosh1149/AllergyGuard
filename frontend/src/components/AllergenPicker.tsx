@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { SearchIcon } from "./Icons";
+import { IngredientImage } from "./IngredientImage";
 import { useAllergens } from "./useAllergens";
 
 export interface AllergySelection {
@@ -95,6 +96,7 @@ export function AllergenPicker({
               checked={value.allergen_codes.includes(a.code)}
               onChange={() => toggle(a.code)}
             />
+            <IngredientImage name={a.name} size="sm" />
             <span>{a.name}</span>
           </label>
         ))}
@@ -135,6 +137,7 @@ export function AllergenPicker({
           <div className="chips" style={{ marginTop: "0.6rem" }}>
             {value.custom_allergies.map((t) => (
               <span className="chip primary" key={t}>
+                <IngredientImage name={t} size="sm" />
                 <span>{t}</span>
                 <button
                   type="button"

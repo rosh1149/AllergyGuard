@@ -322,21 +322,23 @@ code {
 .app-body {
   flex: 1;
   display: flex;
+  align-items: stretch;
   min-width: 0;
 }
 
 .app-sidebar {
   width: 248px;
   flex-shrink: 0;
-  background: var(--ag-surface);
-  border-right: 1px solid var(--ag-border);
+  background: #ecf2ec;
+  border-right: 1px solid #d3dfd5;
+  box-shadow: 2px 0 12px rgba(18, 78, 63, 0.04);
   display: flex;
   flex-direction: column;
   position: sticky;
   top: 62px;
   height: calc(100vh - 62px);
-  overflow-y: auto;
-  overflow-x: hidden;
+  align-self: flex-start;
+  overflow: hidden;
   padding: 0.85rem 0.65rem;
   transition: width 200ms var(--ag-ease);
   z-index: 25;
@@ -373,6 +375,10 @@ code {
   flex-direction: column;
   gap: 0.25rem;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 0.15rem;
 }
 
 .sidebar-link {
@@ -388,17 +394,23 @@ code {
   font-weight: 600;
   min-height: 44px;
   white-space: nowrap;
-  transition: background var(--ag-duration-fast) var(--ag-ease), color var(--ag-duration-fast) var(--ag-ease);
+  transition: background var(--ag-duration-fast) var(--ag-ease), color var(--ag-duration-fast) var(--ag-ease), box-shadow var(--ag-duration-fast) var(--ag-ease);
 }
 
 .sidebar-link:hover {
-  background: var(--ag-surface-subtle);
+  background: rgba(18, 78, 63, 0.08);
   color: var(--ag-text);
 }
 
+.sidebar-link:focus-visible {
+  outline: none;
+  box-shadow: var(--ag-focus-ring);
+}
+
 .sidebar-link.active {
-  background: var(--ag-primary-soft);
-  color: var(--ag-primary);
+  background: var(--ag-primary);
+  color: var(--ag-text-inverse);
+  box-shadow: var(--ag-shadow-xs);
 }
 
 .sidebar-link-icon {
@@ -436,9 +448,10 @@ code {
 }
 
 .sidebar-footer {
+  flex-shrink: 0;
   padding-top: 0.75rem;
-  margin-top: 0.75rem;
-  border-top: 1px solid var(--ag-border);
+  margin-top: 0.5rem;
+  border-top: 1px solid #d3dfd5;
 }
 
 .sidebar-collapse-btn {
@@ -448,9 +461,9 @@ code {
   justify-content: center;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--ag-border);
+  border: 1px solid #c9d8cc;
   border-radius: var(--ag-radius-sm);
-  background: var(--ag-surface-subtle);
+  background: rgba(255, 255, 255, 0.75);
   color: var(--ag-text-secondary);
   font-size: 0.88rem;
   font-weight: 600;
@@ -459,8 +472,8 @@ code {
 }
 
 .sidebar-collapse-btn:hover {
-  background: var(--ag-surface-hover);
-  color: var(--ag-text);
+  background: #ffffff;
+  color: var(--ag-primary);
 }
 
 .sidebar-mobile-lang {
@@ -471,9 +484,34 @@ code {
   display: none;
 }
 
+.app-main-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 62px);
+}
+
 .app-main {
   flex: 1;
   min-width: 0;
+}
+
+.dash-content {
+  min-width: 0;
+}
+
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 899px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 899px) {
@@ -493,7 +531,8 @@ code {
   .topbar-user {
     gap: 0.45rem;
   }
-  .topbar-user .lang-switch {
+  .topbar-user .lang-switch,
+  .topbar-user .badge {
     display: none;
   }
   .user-pill {
@@ -1654,8 +1693,15 @@ tr.clickable:hover td { background: var(--ag-surface-subtle); }
 .pill.warn { background: var(--ag-warning-bg); color: var(--ag-warning-fg); border-color: var(--ag-warning-border); }
 .pill.danger { background: var(--ag-present-bg); color: var(--ag-present-fg); border-color: var(--ag-present-border); }
 
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
 @media print {
-  .topbar, .site-footer, .nav, button, form { display: none !important; }
+  body { background: #ffffff !important; }
+  .app-shell, .no-print, .topbar, .app-sidebar, .site-footer, .nav, button, form { display: none !important; }
+  .passport-print-root { display: block !important; }
   .page { max-width: 100%; padding: 0; }
 }
 
@@ -1977,5 +2023,449 @@ tr.clickable:hover td { background: var(--ag-surface-subtle); }
   }
   .kv > span:nth-child(even) {
     margin-bottom: 0.45rem;
+  }
+}
+
+/* ---- Modal Dialog (Insights & Report) ---- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 34, 30, 0.48);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 120;
+}
+
+.modal-panel {
+  width: min(460px, 100%);
+  background: var(--ag-surface);
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-lg);
+  box-shadow: var(--ag-shadow-md);
+  padding: 1.35rem;
+}
+
+.modal-dialog {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 2.5rem);
+  background: var(--ag-surface);
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-lg);
+  box-shadow: var(--ag-shadow-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.35rem;
+  border-bottom: 1px solid var(--ag-border);
+  background: #f6faf7;
+}
+
+.modal-body {
+  padding: 1.25rem 1.35rem;
+  overflow-y: auto;
+}
+
+.field-error {
+  color: var(--ag-error-fg);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* ---- Reusable Disclosure / Accordion ---- */
+.disclosure {
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface);
+  overflow: hidden;
+  transition: border-color var(--ag-duration-fast) var(--ag-ease);
+}
+
+.disclosure:hover {
+  border-color: var(--ag-border-strong);
+}
+
+.disclosure-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  background: transparent;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ag-text);
+  min-height: 54px;
+}
+
+.disclosure-trigger:hover {
+  background: var(--ag-surface-subtle);
+}
+
+.disclosure-trigger:focus-visible {
+  outline: none;
+  box-shadow: inset var(--ag-focus-ring);
+}
+
+.disclosure-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.disclosure-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.disclosure-title {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.disclosure-meta {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-primary-soft);
+  color: var(--ag-primary);
+}
+
+.disclosure-subtitle {
+  font-size: 0.86rem;
+  color: var(--ag-text-muted);
+}
+
+.disclosure-chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--ag-text-secondary);
+  transition: transform var(--ag-duration-fast) var(--ag-ease);
+}
+
+.disclosure.open .disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.disclosure-panel {
+  padding: 0 1.1rem 1.05rem;
+  border-top: 1px solid var(--ag-surface-subtle);
+  padding-top: 0.85rem;
+}
+
+.advanced-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  color: var(--ag-text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.advanced-section-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--ag-border);
+}
+
+/* ---- Redesigned Food Allergy Passport & Print Layout ---- */
+.passport-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .passport-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.passport-doc {
+  background: #fdfbf5;
+  border: 2px solid #124e3f;
+  border-radius: var(--ag-radius-lg);
+  box-shadow: var(--ag-shadow-sm);
+  padding: 1.5rem;
+  position: relative;
+  color: var(--ag-text);
+  font-family: var(--ag-font-sans);
+}
+
+.passport-doc::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(182, 138, 56, 0.45);
+  border-radius: calc(var(--ag-radius-lg) - 4px);
+  pointer-events: none;
+}
+
+.passport-doc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.9rem;
+  border-bottom: 2px solid #d9cfb8;
+}
+
+.passport-doc-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.passport-doc-seal {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #124e3f;
+  color: #fdfbf5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.passport-doc-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8f6820;
+}
+
+.passport-doc-title {
+  margin: 0.1rem 0 0;
+  font-family: var(--ag-font-display);
+  font-size: 1.45rem;
+  color: #124e3f;
+}
+
+.passport-doc-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+  font-size: 0.82rem;
+  color: var(--ag-text-secondary);
+}
+
+.passport-doc-intro {
+  margin: 0.75rem 0 1rem;
+  font-size: 0.92rem;
+  color: var(--ag-text-secondary);
+}
+
+.passport-section {
+  margin-top: 1rem;
+  break-inside: avoid;
+}
+
+.passport-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #124e3f;
+}
+
+.passport-allergen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 0.6rem;
+}
+
+.passport-allergen-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.6rem 0.75rem;
+  background: #fef3f2;
+  border: 1.5px solid #f2b4af;
+  border-radius: var(--ag-radius-sm);
+}
+
+.passport-allergen-icon {
+  color: #9f1d18;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.passport-allergen-name {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: #7f1713;
+}
+
+.passport-allergen-sub {
+  font-size: 0.78rem;
+  color: var(--ag-text-muted);
+}
+
+.passport-instructions-box {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  background: #eef5ef;
+  border: 1px solid #b8d2be;
+  border-left: 4px solid #124e3f;
+  border-radius: var(--ag-radius-sm);
+  break-inside: avoid;
+}
+
+.passport-instructions-text {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: var(--ag-text);
+}
+
+.passport-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.passport-subbox {
+  padding: 0.8rem 0.95rem;
+  background: #ffffff;
+  border: 1px solid #dfd7c5;
+  border-radius: var(--ag-radius-sm);
+}
+
+.passport-emergency-box {
+  background: #fff8eb;
+  border-color: #f0cc84;
+}
+
+.passport-quick-emergency {
+  margin-top: 0.8rem;
+  padding: 0.65rem 0.9rem;
+  background: #fff8eb;
+  border: 1px solid #f0cc84;
+  border-radius: var(--ag-radius-sm);
+  font-size: 0.92rem;
+}
+
+.passport-aliases-disclosure {
+  margin-top: 1rem;
+  border: 1px solid #dfd7c5;
+  background: #ffffff;
+}
+
+.passport-aliases-disclosure summary {
+  justify-content: space-between;
+}
+
+.passport-aliases-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.88rem;
+}
+
+.passport-doc-footer {
+  margin-top: 1.1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #d9cfb8;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ag-text-muted);
+  break-inside: avoid;
+}
+
+.passport-print-root {
+  display: none;
+}
+
+.passport-mode-quick {
+  padding: 1.15rem 1.35rem;
+}
+
+@media (max-width: 560px) {
+  .passport-doc-meta {
+    align-items: flex-start;
+  }
+}
+
+/* --- Mobile-First Responsive Safeguards (320px+) --- */
+html, body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.demo-env-badge {
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .hide-xs {
+    display: none;
+  }
+  .topbar-inner {
+    gap: 0.35rem;
+    padding-inline: 0.65rem;
+  }
+  .topbar-user {
+    gap: 0.35rem;
+  }
+  .page {
+    padding: 0.9rem 0.75rem 2rem;
+  }
+  .card {
+    padding: 0.9rem;
+  }
+  .btn, button.primary, button[type="submit"] {
+    min-height: 40px;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .sidebar-mobile-head .icon-btn {
+    color: var(--ag-text);
+    border: 1px solid var(--ag-border);
+  }
+}
+
+@media (max-width: 480px) {
+  .user-pill-name {
+    display: none;
+  }
+  .brand span:last-child {
+    font-size: 0.92rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .brand {
+    gap: 0.35rem;
+    padding-right: 0.45rem;
+  }
+  .user-pill {
+    padding: 0.2rem 0.35rem;
   }
 }

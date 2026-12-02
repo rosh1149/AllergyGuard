@@ -21,6 +21,9 @@ import {
   XIcon,
 } from "./components/Icons";
 import { Spinner } from "./components/ui";
+import { SyncProvider } from "./api/sync";
+import { NotificationBell } from "./components/NotificationBell";
+import { AdminCommunityPage, CustomerCommunityPage, RestaurantCommunityPage } from "./pages/community/CommunityIntelligence";
 import { LanguageSwitcher, useI18n } from "./i18n/I18nContext";
 import { LoginPage, RestaurantSignupPage, SignupPage } from "./pages/Auth";
 import {
@@ -62,8 +65,18 @@ function TopBar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const { user, logout } = useAuth();
   const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const initial = (user?.full_name?.trim()[0] ?? "A").toUpperCase();
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && d.demo_mode) setDemoMode(true);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -102,6 +115,12 @@ function TopBar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
         </div>
 
         <div className="topbar-user">
+          {demoMode && (
+            <span className="badge neutral demo-env-badge" title="Fictional demonstration dataset">
+              DEMO<span className="hide-xs"> ENVIRONMENT · Sample data</span>
+            </span>
+          )}
+          <NotificationBell />
           <LanguageSwitcher compact />
           <div className="user-menu-wrap" ref={menuRef}>
             <button
@@ -170,6 +189,7 @@ function LeftSidebar({
     { to: "/explore/ingredients", label: t("navExplore"), icon: <CompassIcon size={19} /> },
     { to: "/profile", label: t("navAllergies"), icon: <HeartShieldIcon size={19} /> },
     { to: "/feedback", label: t("navSuggestions"), icon: <MessageSquareIcon size={19} /> },
+    { to: "/community", label: "Community", icon: <CompassIcon size={19} /> },
     { to: "/passport", label: t("navPassport"), icon: <IdCardIcon size={19} /> },
     { to: "/guide", label: t("navGuide"), icon: <BookOpenIcon size={19} /> },
   ];
@@ -178,8 +198,14 @@ function LeftSidebar({
     role === "customer"
       ? customerItems
       : role === "admin"
-        ? [{ to: "/admin", label: t("navAdmin"), icon: <CompassIcon size={19} /> }]
-        : [{ to: "/dashboard", label: t("navDashboard"), icon: <CompassIcon size={19} /> }];
+        ? [
+            { to: "/admin", label: t("navAdmin"), icon: <CompassIcon size={19} />, end: true },
+            { to: "/admin/community", label: "Moderation", icon: <MessageSquareIcon size={19} /> },
+          ]
+        : [
+            { to: "/dashboard", label: t("navDashboard"), icon: <CompassIcon size={19} />, end: true },
+            { to: "/dashboard/community", label: "Community", icon: <MessageSquareIcon size={19} /> },
+          ];
 
   return (
     <>
@@ -269,11 +295,16 @@ function RequireRole({ role }: { role: UserRole }) {
 
   useEffect(() => {
     if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
   }, [mobileOpen]);
 
   function toggleCollapse() {
@@ -298,23 +329,27 @@ function RequireRole({ role }: { role: UserRole }) {
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main-content">{t("skipToContent")}</a>
-      <TopBar onOpenDrawer={() => setMobileOpen(true)} />
-      <div className="app-body">
-        <LeftSidebar
-          role={user.role}
-          collapsed={collapsed}
-          mobileOpen={mobileOpen}
-          onToggleCollapse={toggleCollapse}
-          onCloseMobile={() => setMobileOpen(false)}
-        />
-        <main id="main-content" className="app-main">
-          <Outlet />
-        </main>
+    <SyncProvider>
+      <div className="app-shell">
+        <a className="skip-link" href="#main-content">{t("skipToContent")}</a>
+        <TopBar onOpenDrawer={() => setMobileOpen(true)} />
+        <div className="app-body">
+          <LeftSidebar
+            role={user.role}
+            collapsed={collapsed}
+            mobileOpen={mobileOpen}
+            onToggleCollapse={toggleCollapse}
+            onCloseMobile={() => setMobileOpen(false)}
+          />
+          <div className="app-main-col">
+            <main id="main-content" className="app-main">
+              <Outlet />
+            </main>
+            <Footer />
+          </div>
+        </div>
       </div>
-      <Footer />
-    </div>
+    </SyncProvider>
   );
 }
 
@@ -346,6 +381,7 @@ export function App() {
         <Route path="/check/text" element={<TextCheckPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/feedback" element={<MyFeedbackPage />} />
+        <Route path="/community" element={<CustomerCommunityPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/history/:id" element={<HistoryDetailPage />} />
         <Route path="/explore/ingredients" element={<ExploreIngredientsPage />} />
@@ -373,6 +409,7 @@ export function App() {
           <Route path="traces" element={<TracesPage />} />
           <Route path="audit" element={<AdminAuditPage />} />
           <Route path="indian" element={<IndianAdminPage />} />
+          <Route path="community" element={<AdminCommunityPage />} />
         </Route>
       </Route>
       <Route element={<RequireRole role="restaurant" />}>
@@ -387,6 +424,7 @@ export function App() {
           <Route path="team" element={<TeamPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="audit" element={<AuditPage />} />
+          <Route path="community" element={<RestaurantCommunityPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

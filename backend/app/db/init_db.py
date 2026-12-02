@@ -14,5 +14,6 @@ def init_db() -> None:
         seed_allergens(db)
         seed_knowledge(db)
         seed_indian_platform(db)
-        if get_settings().seed_demo_data:
+        settings = get_settings()
+        if settings.seed_demo_data and settings.environment != "production":
             seed_demo(db)

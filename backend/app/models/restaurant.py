@@ -142,6 +142,9 @@ class RecipeVersion(TimestampMixin, Base):
         Enum(VerificationStatus, name="verification_status"), default=VerificationStatus.unverified
     )
     change_note: Mapped[str] = mapped_column(Text, default="")
+    preparation_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    supplier_info: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    declaration_source: Mapped[str] = mapped_column(String(100), default="restaurant", server_default="restaurant")
     # Staff confirmed they assessed cross-contact for this version (so "no records" means "none found",
     # not "never looked"). Never a safety claim.
     cross_contact_reviewed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
@@ -172,6 +175,7 @@ class IngredientRecord(Base):
         ForeignKey("recipe_versions.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(200))
+    quantity_label: Mapped[str] = mapped_column(String(80), default="", server_default="")
     notes: Mapped[str] = mapped_column(Text, default="")
 
     recipe_version: Mapped[RecipeVersion] = relationship(back_populates="ingredients")

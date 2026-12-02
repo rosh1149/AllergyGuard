@@ -120,8 +120,8 @@
   --ag-shadow-md: 0 8px 24px rgba(24, 34, 30, 0.08), 0 2px 6px rgba(24, 34, 30, 0.04);
 
   /* ---- Layout Widths ---- */
-  --ag-max-page: 1140px;
-  --ag-max-narrow: 760px;
+  --ag-max-page: 1160px;
+  --ag-max-narrow: 1080px;
   --ag-max-dash: 1280px;
 
   /* ---- Transitions ---- */

@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     fuzzy_min_length: int = 5
     fuzzy_margin: float = 3
 
+    # Semantic ingredient matching: optional SentenceTransformer (e.g. all-MiniLM-L6-v2) with
+    # built-in NumPy TF-IDF n-gram fallback. Semantic similarity never overrides deterministic rules.
+    semantic_enabled: bool = True
+    semantic_backend: str = "auto"  # "auto" | "sentence_transformers" | "tfidf_ngram"
+    semantic_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
+    semantic_threshold: float = 0.62
+    semantic_candidate_threshold: float = 0.42
+    semantic_margin: float = 0.03
+
     # Evidence freshness: older records still show allergens as present, but are not used to rule
     # allergens out. Restaurant recipes: days since staff last verified them. Product database
     # entries: days since the entry was last updated.
@@ -82,6 +91,14 @@ class Settings(BaseSettings):
     off_timeout_seconds: float = 8.0
     max_upload_mb: int = 10
     tesseract_cmd: str = ""  # empty = use `tesseract` on PATH
+
+    # Automatic ingredient image discovery & local cache
+    image_discovery_enabled: bool = True
+    image_provider_priority: str = "openverse,wikimedia"
+    image_discovery_timeout: float = 10.0
+    image_max_download_size_mb: int = 5
+    image_cache_enabled: bool = True
+    image_storage_dir: str = "storage/ingredient_images"
 
     @property
     def cors_origin_list(self) -> list[str]:

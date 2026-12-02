@@ -11,9 +11,11 @@ from app.api.routes import (
     allergens,
     analyze,
     auth,
+    community,
     feedback,
     history,
     indian_platform,
+    ingredient_images,
     knowledge,
     packaged,
     profile,
@@ -67,10 +69,16 @@ app.include_router(review.sources_router, prefix=API)
 app.include_router(admin.router, prefix=API)
 app.include_router(account.router, prefix=API)
 app.include_router(indian_platform.router, prefix=API)
+app.include_router(community.router, prefix=API)
+app.include_router(ingredient_images.router, prefix=API)
 
 
 @app.get(f"{API}/health", tags=["health"])
 def health() -> dict:
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
-    return {"status": "ok", "database": "ok"}
+    return {
+        "status": "ok",
+        "database": "ok",
+        "demo_mode": bool(settings.seed_demo_data and settings.environment != "production"),
+    }

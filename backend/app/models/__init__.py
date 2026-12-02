@@ -48,6 +48,20 @@ from app.models.indian_platform import (
     ProductComparison,
 )
 from app.models.review import RESTAURANT_KINDS, ReviewItem, ReviewKind, ReviewStatus
+from app.models.community import (
+    VALID_REPORT_TRANSITIONS,
+    CommunityReport,
+    CommunityReportCategory,
+    CommunityReportStatus,
+    DomainEvent,
+    ModerationDecision,
+    Notification,
+    NotificationPreference,
+    RestaurantReportResponse,
+    UserDishFollow,
+    UserRestaurantFollow,
+)
+from app.models.ingredient_image import IngredientImage, IngredientImageStatus
 from app.models.user import CustomerAllergy, CustomerCustomAllergy, User, UserRole
 
 __all__ = [
@@ -110,4 +124,17 @@ __all__ = [
     "LearningProgress",
     "PassportShareToken",
     "ProductComparison",
+    "VALID_REPORT_TRANSITIONS",
+    "CommunityReport",
+    "CommunityReportCategory",
+    "CommunityReportStatus",
+    "DomainEvent",
+    "ModerationDecision",
+    "Notification",
+    "NotificationPreference",
+    "RestaurantReportResponse",
+    "UserDishFollow",
+    "UserRestaurantFollow",
+    "IngredientImage",
+    "IngredientImageStatus",
 ]

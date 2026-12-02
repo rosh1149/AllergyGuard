@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { AllergenAssessment, AnalysisResult, EvidenceRef, Outcome, SourceSummary, StageRecord, Step } from "../api/types";
 import { useI18n } from "../i18n/I18nContext";
 import { OutcomeIcon } from "./Icons";
-import { Alert, OutcomeBadge } from "./ui";
+import { Alert, Disclosure, OutcomeBadge } from "./ui";
 
 export const BASIS_LABELS: Record<string, string> = {
   direct_ingredient: "Listed ingredient",
@@ -51,6 +51,7 @@ const METHODS: Record<string, string> = {
   spelling: "spelling corrected",
   ocr_correction: "photo misread corrected",
   fuzzy: "closest known name",
+  semantic: "semantic match (needs confirmation)",
   qualified: "source named on label",
 };
 
@@ -85,6 +86,7 @@ function EvidenceLine({ e }: { e: EvidenceRef }) {
           {e.source_verification && ` · ${VERIFICATION[e.source_verification] ?? e.source_verification}`}
           {e.source_as_of && ` · as of ${dateOnly(e.source_as_of)}`}
           {e.match_confidence != null && e.match_confidence < 1 && ` · match confidence ${Math.round(e.match_confidence * 100)}%`}
+          {e.needs_confirmation && " · needs manual confirmation"}
         </small>
       </div>
     </li>
@@ -237,11 +239,12 @@ export function TraceView({
 }) {
   const { t } = useI18n();
   return (
-    <details>
-      <summary>
-        {t("technicalDetailsSummary")}
-        {duration != null && <small className="muted"> · {duration} ms</small>}
-      </summary>
+    <Disclosure
+      title={t("technicalDetailsSummary")}
+      subtitle="Optional pipeline stages, processing times, and knowledge-base version."
+      meta={duration != null ? `${duration} ms` : undefined}
+      defaultOpen={false}
+    >
       <div className="table-wrap">
         <table>
           <thead>
@@ -279,7 +282,7 @@ export function TraceView({
           Allergen knowledge base version {knowledgeVersion}. These details contain no personal information.
         </small>
       )}
-    </details>
+    </Disclosure>
   );
 }
 
@@ -461,24 +464,79 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
         </section>
       )}
 
-      {/* Layer 5: Explanation & Evidence Sources */}
-      <details>
-        <summary>
-          {t("explanationSummary")}{" "}
-          {result.explanation_source === "llm" && <small className="muted">{t("explanationAiNote")}</small>}
-        </summary>
+      {/* Level 1: Everyday User Explanation */}
+      <Disclosure
+        title={t("explanationSummary")}
+        subtitle="Understand what AllergyGuard found and what remains unknown."
+        meta={result.explanation_source === "llm" ? t("explanationAiNote") : undefined}
+        defaultOpen={true}
+      >
         <div className="explanation">{result.explanation}</div>
-      </details>
+        {result.explanation_grounding && result.explanation_grounding.mode && (
+          <div style={{ marginTop: "0.5rem" }}>
+            <small className="muted">
+              Grounding: {result.explanation_grounding.mode === "claude_rag" ? "Claude RAG (verified KB context)" : "Deterministic template"}
+              {typeof result.explanation_grounding.evidence_items === "number" && ` · ${result.explanation_grounding.evidence_items} evidence items`}
+              {typeof result.explanation_grounding.foodon_concepts === "number" && result.explanation_grounding.foodon_concepts > 0 && ` · ${result.explanation_grounding.foodon_concepts} FoodOn concepts`}
+            </small>
+          </div>
+        )}
+      </Disclosure>
+
+      {/* Level 2: Advanced Technical & Evidence Details */}
+      <div className="advanced-section-divider">
+        <span>Advanced technical &amp; source details</span>
+      </div>
+
+      {result.extracted_entities && result.extracted_entities.length > 0 && (() => {
+        const usable = result.extracted_entities
+          .map((ent) => ({
+            ...ent,
+            displayName: ent.text?.trim() || ent.normalized?.trim() || ent.concept_slug?.replace(/_/g, " ") || "",
+          }))
+          .filter((ent) => ent.displayName.length > 0);
+        return (
+          <Disclosure
+            title="Detected ingredients"
+            subtitle="View identified ingredient entities from the label or dish."
+            meta={`${usable.length} detected`}
+            defaultOpen={false}
+          >
+            {usable.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>No usable ingredient entity names were recorded for this check.</p>
+            ) : (
+              <ul className="plain">
+                {usable.map((ent, idx) => (
+                  <li key={`${ent.start}-${ent.end}-${idx}`} className="spread" style={{ gap: "0.5rem", padding: "0.35rem 0" }}>
+                    <span>
+                      <strong>{ent.displayName}</strong>
+                      {ent.allergen_hint && <small className="muted"> → {ent.allergen_hint}</small>}
+                      {ent.foodon_id && <small className="muted"> ({ent.foodon_id})</small>}
+                    </span>
+                    <span className="badge neutral">
+                      {ent.label} · {Math.round(ent.confidence * 100)}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Disclosure>
+        );
+      })()}
 
       {result.sources.length > 0 && (
-        <details>
-          <summary>{t("sourcesSummary")} ({result.sources.length})</summary>
+        <Disclosure
+          title={t("sourcesSummary")}
+          subtitle="Check where the information came from."
+          meta={`${result.sources.length} source${result.sources.length === 1 ? "" : "s"}`}
+          defaultOpen={false}
+        >
           <ul className="plain">
             {result.sources.map((s) => (
               <SourceItem key={s.id} s={s} />
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
 
       {/* Layer 6: Technical Processing Details */}

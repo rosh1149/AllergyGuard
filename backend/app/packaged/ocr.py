@@ -76,6 +76,37 @@ _ALLERGY_ADVICE = re.compile(r"\ballergy\s+(advice|information)\s*[:\-]?", re.I)
 class IngredientSection:
     ingredients_text: str
     found_heading: bool  # an "Ingredients" heading was found (the statement is likely complete)
+    ocr_artifacts_cleaned: list[str] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.ocr_artifacts_cleaned is None:
+            self.ocr_artifacts_cleaned = []
+
+
+def clean_ocr_artifacts(text: str) -> tuple[str, list[str]]:
+    """Clean common label OCR layout/symbol artifacts while keeping original words traceable."""
+    notes: list[str] = []
+    cleaned = text
+    # Bullet/pipe separators frequently misread from packaging bullets
+    if re.search(r"[•·▪▫►◆■|]", cleaned):
+        cleaned = re.sub(r"\s*[•·▪▫►◆■]+\s*", ", ", cleaned)
+        cleaned = re.sub(r"\s*\|\s*", " ", cleaned)
+        notes.append("replaced OCR bullet/pipe separators")
+    # Collapsed parenthesis spacing: "lecithin(soy)" -> "lecithin (soy)"
+    if re.search(r"[a-zA-Z0-9]\(", cleaned):
+        cleaned = re.sub(r"([a-zA-Z0-9])\(", r"\1 (", cleaned)
+        notes.append("separated glued parentheses")
+    # Broken slashes between alternatives: "milk / soy" or "milk/soy" -> "milk, soy"
+    if re.search(r"\b[a-zA-Z]{2,}\s*/\s*[a-zA-Z]{2,}\b", cleaned):
+        cleaned = re.sub(r"\s*/\s*", ", ", cleaned)
+        notes.append("split slash-separated ingredients")
+    # INS additive prefix (common on Indian/EU labels) -> E-number form alongside
+    if re.search(r"\bins[\s\-]?(\d{3,4}[a-z]?)\b", cleaned, re.I):
+        cleaned = re.sub(r"\bins[\s\-]?(\d{3,4}[a-z]?)\b", r"E\1", cleaned, flags=re.I)
+        notes.append("normalized INS additive codes to E-numbers")
+    cleaned = re.sub(r",\s*,+", ", ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .:;")
+    return cleaned, notes
 
 
 def extract_ingredient_section(text: str) -> IngredientSection | None:
@@ -86,13 +117,14 @@ def extract_ingredient_section(text: str) -> IngredientSection | None:
         return None
     start = _START.search(flat)
     if start is None:
-        return IngredientSection(flat, found_heading=False)
+        cleaned, notes = clean_ocr_artifacts(flat)
+        return IngredientSection(cleaned or flat, found_heading=False, ocr_artifacts_cleaned=notes)
     body = flat[start.end():]
     end = _END.search(body)
     if end:
         body = body[: end.start()]
     body = _ALLERGY_ADVICE.sub(" ", body)
-    body = body.strip(" .:;")
+    body, notes = clean_ocr_artifacts(body)
     if len(body) < 3:
         return None
-    return IngredientSection(body, found_heading=True)
+    return IngredientSection(body, found_heading=True, ocr_artifacts_cleaned=notes)

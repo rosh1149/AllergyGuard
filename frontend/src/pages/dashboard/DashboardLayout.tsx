@@ -43,9 +43,9 @@ export function DashboardLayout() {
           <NavLink to="/dashboard/settings">{t("dashSettings")}</NavLink>
           {canEdit && <NavLink to="/dashboard/audit">{t("dashAudit")}</NavLink>}
         </nav>
-        <main>
+        <div className="dash-content">
           <Outlet />
-        </main>
+        </div>
       </div>
     </DashboardContext.Provider>
   );

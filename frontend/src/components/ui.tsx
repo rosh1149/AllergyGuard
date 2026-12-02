@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { Outcome } from "../api/types";
 import { useI18n } from "../i18n/I18nContext";
-import { CheckCircleIcon, OutcomeIcon } from "./Icons";
+import { CheckCircleIcon, ChevronDownIcon, OutcomeIcon } from "./Icons";
 
 export const OUTCOME_LABELS: Record<Outcome, string> = {
   PRESENT: "Present",
@@ -220,8 +220,52 @@ export function PageHeader({
         <h1>{title}</h1>
         {subtitle && <p className="muted" style={{ margin: 0 }}>{subtitle}</p>}
       </div>
-      {action && <div style={{ flexShrink: 0 }}>{action}</div>}
+      {action && <div style={{ maxWidth: "100%" }}>{action}</div>}
     </div>
+  );
+}
+
+export function Disclosure({
+  title,
+  subtitle,
+  meta,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  meta?: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const panelId = useId();
+  return (
+    <section className={`disclosure${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className="disclosure-trigger"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <div className="disclosure-text">
+          <div className="disclosure-title-row">
+            <span className="disclosure-title">{title}</span>
+            {meta && <span className="disclosure-meta">{meta}</span>}
+          </div>
+          {subtitle && <span className="disclosure-subtitle">{subtitle}</span>}
+        </div>
+        <span className="disclosure-chevron" aria-hidden="true">
+          <ChevronDownIcon size={18} />
+        </span>
+      </button>
+      {open && (
+        <div id={panelId} className="disclosure-panel">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
