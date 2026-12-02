@@ -21,10 +21,13 @@ class Settings(BaseSettings):
 
     seed_demo_data: bool = True
 
-    # AI providers (used from Part 2 onward). Empty key = feature falls back to non-AI behaviour.
-    llm_provider: str = "anthropic"
-    anthropic_api_key: str = ""
-    llm_model: str = ""
+    # AI provider: Google Gemini Developer API (free tier). Empty key = deterministic fallbacks.
+    gemini_enabled: bool = True
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_timeout_seconds: float = 15.0
+    gemini_max_input_chars: int = 8000
+    gemini_rate_limit_per_minute: int = 15
 
     # Knowledge base changes need a second person to approve (four-eyes). Set false only for a
     # single-administrator deployment.
@@ -44,7 +47,7 @@ class Settings(BaseSettings):
     semantic_backend: str = "auto"  # "auto" | "sentence_transformers" | "tfidf_ngram"
     semantic_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
     semantic_threshold: float = 0.62
-    semantic_candidate_threshold: float = 0.42
+    semantic_candidate_threshold: float = 0.25
     semantic_margin: float = 0.03
 
     # Evidence freshness: older records still show allergens as present, but are not used to rule

@@ -241,8 +241,8 @@ export function CustomerCommunityPage() {
   return (
     <div className="page">
       <PageHeader
-        title="Community Intelligence"
-        subtitle="Conservative dish discovery, verified declarations, and moderated community experiences."
+        title="Community Dish Notes"
+        subtitle="Find dishes, check verified allergen info, and read notes from other diners."
       />
       {error && <Alert kind="error">{error}</Alert>}
       {submitMsg && <Alert kind="success">{submitMsg}</Alert>}
@@ -257,7 +257,7 @@ export function CustomerCommunityPage() {
         />
         <label style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
           <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} />
-          Verified declarations only
+          Verified dishes only
         </label>
         <label style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
           <input type="checkbox" checked={followedOnly} onChange={(e) => setFollowedOnly(e.target.checked)} />
@@ -289,9 +289,9 @@ export function CustomerCommunityPage() {
                       </span>
                     )}
                     {it.incomplete_warning && (
-                      <span className="badge o-UNKNOWN">Incomplete / unverified info</span>
+                      <span className="badge o-UNKNOWN">Missing or unverified info</span>
                     )}
-                    <span className="badge neutral">{it.community_report_count} community reports</span>
+                    <span className="badge neutral">{it.community_report_count} diner notes</span>
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -300,14 +300,14 @@ export function CustomerCommunityPage() {
                     className="btn btn-sm"
                     onClick={() => toggleFollowDish(it.menu_item_id, it.is_following)}
                   >
-                    {it.is_following ? "Following" : "Follow dish"}
+                    {it.is_following ? "Following" : "Follow"}
                   </button>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
                     onClick={() => setSelected({ restaurantId: it.restaurant_id, menuItemId: it.menu_item_id })}
                   >
-                    View Insights &amp; Report
+                    Details &amp; report
                   </button>
                 </div>
               </div>

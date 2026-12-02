@@ -8,7 +8,7 @@ import { PhotoPicker } from "../../components/PhotoPicker";
 import { ResultView, StepsList } from "../../components/ResultView";
 import { Alert, ErrorAlert, Field, Spinner } from "../../components/ui";
 import { useI18n, type Locale } from "../../i18n/I18nContext";
-import { FeedbackForm } from "./FeedbackForm";
+import { CommunityMatches } from "../community/CommunityWorkflows";
 
 type Mode = "registered" | "unregistered";
 type Coords = { latitude: number; longitude: number };
@@ -64,7 +64,6 @@ export function RestaurantCheckPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [data, setData] = useState<RestaurantAnalysis | null>(null);
-  const [showFeedback, setShowFeedback] = useState(false);
 
   useEffect(() => {
     if (mode !== "registered" || restaurant) return;
@@ -149,7 +148,6 @@ export function RestaurantCheckPage() {
     setBusy(true);
     setError(null);
     setData(null);
-    setShowFeedback(false);
     try {
       setData(await api<RestaurantAnalysis>("/analyze/restaurant", { method: "POST", body: fd }));
     } catch (err) {
@@ -506,6 +504,11 @@ export function RestaurantCheckPage() {
 
           <ResultView result={data.result} />
 
+          <CommunityMatches
+            restaurantId={restaurant?.id}
+            dishName={data.dish?.name || dishName}
+          />
+
           {data.questions_for_staff.length > 0 && (
             <section className="card">
               <h3>{t("askStaffTitle")}</h3>
@@ -533,20 +536,28 @@ export function RestaurantCheckPage() {
           )}
 
           {data.can_submit_feedback && data.dish && (
-            showFeedback ? (
-              <FeedbackForm
-                menuItemId={data.dish.menu_item_id}
-                dishName={data.dish.name}
-                onDone={() => setShowFeedback(false)}
-              />
-            ) : (
-              <p>
-                {t("somethingWrongPrompt")}{" "}
-                <button type="button" className="link" onClick={() => setShowFeedback(true)}>
-                  {t("suggestCorrectionBtn")}
-                </button>
-              </p>
-            )
+            <section className="card-subtle" style={{ padding: "0.9rem", display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+              <div>
+                <strong>Help improve this dish info</strong>
+                <div className="muted" style={{ fontSize: "0.88rem" }}>
+                  Send a private alert to the restaurant or share what you found with other AllergyGuard users.
+                </div>
+              </div>
+              <div className="row" style={{ gap: "0.5rem" }}>
+                <Link
+                  className="btn btn-sm btn-primary"
+                  to={`/community/restaurant-feedback?restaurantId=${restaurant?.id ?? ""}&dishId=${data.dish.menu_item_id}&dishName=${encodeURIComponent(data.dish.name)}`}
+                >
+                  Send Feedback to Restaurant
+                </Link>
+                <Link
+                  className="btn btn-sm"
+                  to={`/community/share?sourceKind=restaurant&restaurantId=${restaurant?.id ?? ""}&dishName=${encodeURIComponent(data.dish.name)}&evidenceSource=menu`}
+                >
+                  Share Finding With Community
+                </Link>
+              </div>
+            </section>
           )}
 
           <StepsList steps={data.steps} />

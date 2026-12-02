@@ -1,6 +1,6 @@
 """Turn a finished AnalysisResult into a readable explanation.
 
-The template is always available. If an Anthropic API key is configured, Claude rewrites the
+The template is always available. If a Gemini API key is configured, Gemini rewrites the
 explanation from the structured result only; its output is checked and discarded (falling back to
 the template) if it drops one of the user's allergens or makes a safety claim.
 """
@@ -11,18 +11,18 @@ import json
 import logging
 import re
 
-from app.core.llm import FALLBACK_BETA, get_client, model_name
+from app.core.llm import llm_service
 from app.engine.types import AnalysisResult, Outcome
 
 log = logging.getLogger(__name__)
 
 _HEADLINES = {
-    Outcome.PRESENT: "One or more of your allergens appears to be present.",
-    Outcome.POSSIBLE_CROSS_CONTACT: "There is a possible cross-contact risk for one or more of your allergens.",
-    Outcome.UNKNOWN: "There isn't enough reliable information to assess all of your allergens.",
+    Outcome.PRESENT: "One or more of your allergens was found.",
+    Outcome.POSSIBLE_CROSS_CONTACT: "There may be a cross-contact risk for one or more of your allergens.",
+    Outcome.UNKNOWN: "There is not enough clear information to check all of your allergens.",
     Outcome.NOT_LISTED_IN_VERIFIED_RECORDS: (
-        "None of your allergens were found in the verified information available. "
-        "This is not a guarantee that they are absent."
+        "None of your allergens were found in the verified records. "
+        "This does not guarantee they are absent."
     ),
 }
 
@@ -68,7 +68,7 @@ Hard rules:
 
 _FORBIDDEN = re.compile(
     r"\b(is|are|it's|looks|seems|should be|perfectly|completely|totally)\s+(safe|fine|ok|okay)\b"
-    r"|\bsafe\s+(to|for)\s+(eat|consume|you)\b|\ballergen[\s-]free\b|\bno\s+risk\b|(?<!not a )(?<!no )\bguarantee",
+    r"|\bsafe\s+(to|for)\s+(eat|consume|you)\b|\ballergen[\s-]free\b|\bno\s+risk\b|(?<!not a )(?<!no )(?<!does not )(?<!cannot )\bguarantee",
     re.I,
 )
 
@@ -124,35 +124,9 @@ def _acceptable(text: str, result: AnalysisResult) -> bool:
 
 
 def llm_explanation(result: AnalysisResult) -> str | None:
-    client = get_client()
-    if client is None:
+    text = llm_service.generate_explanation(_llm_payload(result), _SYSTEM_PROMPT)
+    if not text:
         return None
-    import anthropic
-
-    try:
-        response = client.beta.messages.create(
-            model=model_name(),
-            max_tokens=4000,
-            system=_SYSTEM_PROMPT,
-            output_config={"effort": "low"},
-            betas=[FALLBACK_BETA],
-            fallbacks="default",
-            messages=[{"role": "user", "content": _llm_payload(result)}],
-        )
-    except anthropic.APIConnectionError as e:
-        log.warning("LLM explanation: connection error: %s", e)
-        return None
-    except anthropic.RateLimitError:
-        log.warning("LLM explanation: rate limited")
-        return None
-    except anthropic.APIStatusError as e:
-        log.warning("LLM explanation: API error %s: %s", e.status_code, e.message)
-        return None
-
-    if response.stop_reason != "end_turn":
-        log.warning("LLM explanation: stop_reason=%s", response.stop_reason)
-        return None
-    text = "".join(b.text for b in response.content if b.type == "text").strip()
     if not _acceptable(text, result):
         log.warning("LLM explanation rejected by output checks; using template")
         return None
@@ -166,7 +140,7 @@ def add_explanation(result: AnalysisResult, use_llm: bool = True) -> AnalysisRes
     needs_conf = any(ing.needs_confirmation for ing in result.ingredients)
     if text:
         result.explanation, result.explanation_source = text, "llm"
-        mode = "claude_rag"
+        mode = "gemini_rag"
     else:
         result.explanation, result.explanation_source = template_explanation(result), "template"
         mode = "deterministic_template"

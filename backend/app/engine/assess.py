@@ -680,7 +680,7 @@ def assess(
             )
     if any(n.needs_confirmation for p in prepared for n in p.normalized):
         limitations.append(
-            "One or more ingredients were matched using OCR, fuzzy, or semantic inference and should be confirmed against the original label."
+            "Some ingredients were matched from photo text, spelling, or similar words. Please confirm them on the real label."
         )
     return AnalysisResult(
         trace=trace,

@@ -362,7 +362,7 @@ def dish_community_insights(
             "verification_label": "Verified" if decl["verification_status"] == "verified" else "Unverified",
             "has_disputed_reports": disputed_count > 0,
             "has_reports_under_review": under_review_count > 0,
-            "safety_notice": "Community experiences and missing allergen declarations never prove a dish is safe.",
+            "safety_notice": "Diner notes and missing allergen info never prove a dish is safe.",
         },
         "community_summary": {
             "total_reports": len(reports),
@@ -455,7 +455,7 @@ def personalized_discovery(
         "total": total,
         "page": page,
         "page_size": page_size,
-        "disclaimer": "Conservative discovery: missing allergen declarations or positive reports never confirm a dish is safe.",
+        "disclaimer": "Missing allergen info or positive notes never prove a dish is safe.",
     }
 
 
@@ -1057,6 +1057,8 @@ async def admin_moderate_report(
     rep = db.get(CommunityReport, report_id)
     if rep is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Report not found.")
+    if data.decision == "approve" and rep.reviewed_by_id == admin.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You cannot approve your own review recommendation.")
 
     decision_to_status = {
         "approve": CommunityReportStatus.APPROVED,

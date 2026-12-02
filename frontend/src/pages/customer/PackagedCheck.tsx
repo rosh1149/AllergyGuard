@@ -168,6 +168,47 @@ export function PackagedCheckPage() {
             </details>
           )}
 
+          {data.label.ai_interpretation && (
+            <section className="card stack-sm" style={{ borderLeft: "4px solid var(--ag-primary)" }}>
+              <div className="spread">
+                <strong>AI-Assisted Ingredient Interpretation</strong>
+                <span className="badge neutral">Unverified suggestion</span>
+              </div>
+              <small className="muted">{data.label.ai_interpretation.unverified_note}</small>
+              {data.label.ai_interpretation.suggestions.length > 0 && (
+                <ul className="plain" style={{ display: "grid", gap: "0.35rem" }}>
+                  {data.label.ai_interpretation.suggestions.map((s, idx) => (
+                    <li key={idx}>
+                      <small>
+                        <code>{s.original_fragment}</code> → <strong>{s.suggested_text}</strong> — {s.reason}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {data.label.ai_interpretation.suggested_statement && (
+                <div>
+                  <small className="muted">Suggested clean list:</small>
+                  <p className="mono" style={{ margin: "0.25rem 0" }}>{data.label.ai_interpretation.suggested_statement}</p>
+                  <button
+                    type="button"
+                    className="small primary"
+                    onClick={() =>
+                      nav("/check/text", {
+                        state: {
+                          product_name: data.product?.name ?? productName,
+                          ingredients_text: data.label.ai_interpretation?.suggested_statement || data.label.ingredients_text,
+                        },
+                      })
+                    }
+                  >
+                    Confirm &amp; re-check suggested text
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="row">
             <button
               type="button"

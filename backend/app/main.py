@@ -12,6 +12,7 @@ from app.api.routes import (
     analyze,
     auth,
     community,
+    community_sharing,
     feedback,
     history,
     indian_platform,
@@ -23,6 +24,7 @@ from app.api.routes import (
     restaurant_analysis,
     restaurants,
     review,
+    reviewer,
 )
 from app.core import background
 from app.core.config import get_settings
@@ -70,6 +72,8 @@ app.include_router(admin.router, prefix=API)
 app.include_router(account.router, prefix=API)
 app.include_router(indian_platform.router, prefix=API)
 app.include_router(community.router, prefix=API)
+app.include_router(community_sharing.router, prefix=API)
+app.include_router(reviewer.router, prefix=API)
 app.include_router(ingredient_images.router, prefix=API)
 
 

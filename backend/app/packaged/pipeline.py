@@ -58,6 +58,7 @@ class LabelInfo(BaseModel):
     ingredients_text: str = ""
     confidence: float = 0.0
     from_image: int | None = None
+    ai_interpretation: dict | None = None
 
 
 class ImageInfo(BaseModel):
@@ -330,6 +331,9 @@ def run_packaged_pipeline(
     label = LabelInfo(ocr_available=ocr_available, ingredients_found=False, heading_found=False)
     if picked:
         idx, ocr, section = picked
+        from app.core.llm import llm_service
+
+        ai_interp = llm_service.interpret_ocr_ingredients(section.ingredients_text)
         label = LabelInfo(
             ocr_available=True,
             ingredients_found=True,
@@ -337,6 +341,7 @@ def run_packaged_pipeline(
             ingredients_text=section.ingredients_text,
             confidence=ocr.confidence,
             from_image=idx,
+            ai_interpretation=ai_interp.model_dump() if ai_interp else None,
         )
         if not section.found_heading:
             limitations.append(

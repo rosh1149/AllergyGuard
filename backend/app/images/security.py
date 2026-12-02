@@ -68,7 +68,7 @@ def validate_and_reencode_bytes(raw: bytes, *, max_bytes: int) -> ValidatedImage
             raise ImageSecurityError("Image resolution too small.")
         img = ImageOps.exif_transpose(img)
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
-        raise ImageSecurityError("Corrupt or unreadable image file.") from exc
+        raise ImageSecurityError("Could not read this image. Please use a clear PNG, JPEG, or WebP file.") from exc
 
     # Re-encode cleanly to strip any metadata/EXIF/polyglot payloads
     out_buf = io.BytesIO()

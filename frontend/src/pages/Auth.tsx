@@ -62,7 +62,15 @@ export function LoginPage() {
     setError(null);
     try {
       const user = await login(email, password);
-      nav(user.role === "restaurant" ? "/dashboard" : user.role === "admin" ? "/admin" : "/");
+      nav(
+        user.role === "restaurant"
+          ? "/dashboard"
+          : user.role === "admin"
+            ? "/admin"
+            : user.role === "reviewer"
+              ? "/reviewer"
+              : "/"
+      );
     } catch (err) {
       setError(err);
     } finally {

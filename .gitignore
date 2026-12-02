@@ -5,3 +5,7 @@ __pycache__/
 node_modules/
 dist/
 *.tsbuildinfo
+*.log
+backend-test-logs.txt
+.venv/
+venv/

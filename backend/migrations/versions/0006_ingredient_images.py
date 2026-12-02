@@ -45,9 +45,10 @@ def upgrade() -> None:
         sa.Column("last_verified_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True
     )
-    op.create_index("ix_ingredient_images_normalized_name", "ingredient_images", ["normalized_name"])
-    op.create_index("ix_ingredient_images_norm_primary", "ingredient_images", ["normalized_name", "is_primary"])
+    op.create_index("ix_ingredient_images_normalized_name", "ingredient_images", ["normalized_name"], if_not_exists=True)
+    op.create_index("ix_ingredient_images_norm_primary", "ingredient_images", ["normalized_name", "is_primary"], if_not_exists=True)
 
 
 def downgrade() -> None:

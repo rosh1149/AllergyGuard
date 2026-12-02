@@ -49,7 +49,7 @@ def test_public_directory(client, demo):
 
 
 def test_selected_menu_item_uses_verified_records(client, demo):
-    r = analyze(client, demo["cust"], restaurant_id=demo["rid"], menu_item_id=demo["menu"]["Butter Chicken"])
+    r = analyze(client, demo["cust"], restaurant_id=demo["rid"], branch_id=demo["bid"], menu_item_id=demo["menu"]["Butter Chicken"])
     assert r.status_code == 200, r.text
     body = r.json()
     # Demo customer: milk + peanuts. Butter Chicken: butter/cream (milk), possible peanut cross-contact.
@@ -83,7 +83,7 @@ def test_weak_name_match_is_not_trusted(client):
 
 
 def test_dish_not_on_menu(client, demo):
-    body = analyze(client, demo["cust"], restaurant_id=demo["rid"], dish_name="Margherita Pizza").json()
+    body = analyze(client, demo["cust"], restaurant_id=demo["rid"], branch_id=demo["bid"], dish_name="Margherita Pizza").json()
     assert body["dish"] is None and body["can_submit_feedback"] is False
     assert mine(body) == {"milk": "UNKNOWN", "peanuts": "UNKNOWN"}
     assert any("could not be matched" in lim for lim in body["result"]["limitations"])
@@ -138,7 +138,7 @@ def test_unregistered_with_public_recipes(client, demo, monkeypatch):
 def test_photo_only_match_is_capped(client, demo, monkeypatch):
     monkeypatch.setattr(rp, "identify_dish", lambda imgs, names: DishGuess(
         is_food=True, dish_description="butter chicken", menu_choice="Butter Chicken", confidence=0.95))
-    body = analyze(client, demo["cust"], [dish_photo()], restaurant_id=demo["rid"]).json()
+    body = analyze(client, demo["cust"], [dish_photo()], restaurant_id=demo["rid"], branch_id=demo["bid"]).json()
     assert body["dish"]["match_method"] == "photo"
     assert body["dish"]["match_confidence"] == 0.6 and not body["dish"]["confident"]
     # The photo alone isn't proof of the recipe: the records' milk is only a candidate (UNKNOWN), and
@@ -152,7 +152,7 @@ def test_photo_only_match_is_capped(client, demo, monkeypatch):
 def test_photo_plus_name_agreement_is_trusted(client, demo, monkeypatch):
     monkeypatch.setattr(rp, "identify_dish", lambda imgs, names: DishGuess(
         is_food=True, dish_description="butter chicken", menu_choice="Butter Chicken", confidence=0.8))
-    body = analyze(client, demo["cust"], [dish_photo()], restaurant_id=demo["rid"], dish_name="butter chicken").json()
+    body = analyze(client, demo["cust"], [dish_photo()], restaurant_id=demo["rid"], branch_id=demo["bid"], dish_name="butter chicken").json()
     assert body["dish"]["match_method"] == "dish_name+photo" and body["dish"]["confident"]
     assert mine(body) == {"milk": "PRESENT", "peanuts": "POSSIBLE_CROSS_CONTACT"}
 

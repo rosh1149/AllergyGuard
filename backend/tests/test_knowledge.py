@@ -7,7 +7,7 @@ from app.engine import AllergyProfile, EvidenceSource, Outcome, SourceType, asse
 from app.seed.allergen_data import ALLERGENS
 from app.seed.kb_regression import KB_REGRESSION_CASES
 from app.seed.seed import DEMO_ADMIN_EMAILS, DEMO_CUSTOMER_EMAIL, DEMO_OWNER_EMAIL
-from tests.helpers import login
+from tests.helpers import login, new_admin
 from tests.kb_fixture import build_kb
 
 P, X, U, N = (
@@ -187,7 +187,7 @@ def test_admin_only(client):
 
 
 def test_proposal_workflow_four_eyes_and_versioning(client):
-    admin, reviewer = (login(client, e) for e in DEMO_ADMIN_EMAILS)
+    admin, reviewer = login(client, DEMO_ADMIN_EMAILS[0]), new_admin(client)
     v0 = client.get("/api/knowledge/summary", headers=admin).json()["version"]
 
     # Invalid proposals are refused immediately.
@@ -219,7 +219,7 @@ def test_proposal_workflow_four_eyes_and_versioning(client):
 
 
 def test_change_that_breaks_regression_cases_is_not_published(client):
-    admin, reviewer = (login(client, e) for e in DEMO_ADMIN_EMAILS)
+    admin, reviewer = login(client, DEMO_ADMIN_EMAILS[0]), new_admin(client)
     v0 = client.get("/api/knowledge/summary", headers=admin).json()["version"]
     # Wrong: "cocoa contains milk" is refused straight away by the graph rules (Stage 1), because it
     # would make chocolate, whose milk content is not stated, definitely contain milk.

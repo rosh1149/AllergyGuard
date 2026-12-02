@@ -24,6 +24,8 @@ import { Spinner } from "./components/ui";
 import { SyncProvider } from "./api/sync";
 import { NotificationBell } from "./components/NotificationBell";
 import { AdminCommunityPage, CustomerCommunityPage, RestaurantCommunityPage } from "./pages/community/CommunityIntelligence";
+import { CommunitySharePage, ContributionDetailPage, ReportDetailPage, RestaurantFeedbackPage } from "./pages/community/CommunityWorkflows";
+import { ReviewerDashboardPage } from "./pages/reviewer/ReviewerDashboard";
 import { LanguageSwitcher, useI18n } from "./i18n/I18nContext";
 import { LoginPage, RestaurantSignupPage, SignupPage } from "./pages/Auth";
 import {
@@ -58,7 +60,10 @@ import { OverviewPage } from "./pages/dashboard/Overview";
 import { ReviewPage } from "./pages/dashboard/Review";
 
 export function homeFor(role: UserRole | undefined): string {
-  return role === "customer" ? "/" : role === "admin" ? "/admin" : "/dashboard";
+  if (role === "customer") return "/";
+  if (role === "admin") return "/admin";
+  if (role === "reviewer") return "/reviewer";
+  return "/dashboard";
 }
 
 function TopBar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
@@ -200,12 +205,14 @@ function LeftSidebar({
       : role === "admin"
         ? [
             { to: "/admin", label: t("navAdmin"), icon: <CompassIcon size={19} />, end: true },
-            { to: "/admin/community", label: "Moderation", icon: <MessageSquareIcon size={19} /> },
+            { to: "/admin/community", label: "Final Approvals", icon: <MessageSquareIcon size={19} /> },
           ]
-        : [
-            { to: "/dashboard", label: t("navDashboard"), icon: <CompassIcon size={19} />, end: true },
-            { to: "/dashboard/community", label: "Community", icon: <MessageSquareIcon size={19} /> },
-          ];
+        : role === "reviewer"
+          ? [{ to: "/reviewer", label: "Review Tasks", icon: <CompassIcon size={19} />, end: true }]
+          : [
+              { to: "/dashboard", label: t("navDashboard"), icon: <CompassIcon size={19} />, end: true },
+              { to: "/dashboard/community", label: "Community", icon: <MessageSquareIcon size={19} /> },
+            ];
 
   return (
     <>
@@ -382,6 +389,10 @@ export function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/feedback" element={<MyFeedbackPage />} />
         <Route path="/community" element={<CustomerCommunityPage />} />
+        <Route path="/community/restaurant-feedback" element={<RestaurantFeedbackPage />} />
+        <Route path="/community/reports/:reportId" element={<ReportDetailPage />} />
+        <Route path="/community/share" element={<CommunitySharePage />} />
+        <Route path="/community/share/:contributionId" element={<ContributionDetailPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/history/:id" element={<HistoryDetailPage />} />
         <Route path="/explore/ingredients" element={<ExploreIngredientsPage />} />
@@ -398,6 +409,9 @@ export function App() {
         <Route path="/guide" element={<FoodLabelGuidePage />} />
       </Route>
       <Route path="/passport/shared/:token" element={<SharedPassportViewPage />} />
+      <Route element={<RequireRole role="reviewer" />}>
+        <Route path="/reviewer" element={<ReviewerDashboardPage />} />
+      </Route>
       <Route element={<RequireRole role="admin" />}>
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<MonitoringPage />} />

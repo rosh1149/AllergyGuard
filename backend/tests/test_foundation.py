@@ -18,7 +18,9 @@ def register_customer(client, email, codes=("milk",), custom=()):
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"status": "ok", "database": "ok"}
+    body = client.get("/api/health").json()
+    assert body["status"] == "ok" and body["database"] == "ok"
+    assert isinstance(body.get("demo_mode"), bool)
 
 
 def test_allergen_knowledge_base_seeded(client):

@@ -104,9 +104,16 @@ def _recipe(
 
 def _seed_demo_admins(db: Session) -> list[User]:
     admins = []
-    for email, name in zip(DEMO_ADMIN_EMAILS, ("Knowledge Admin", "Knowledge Reviewer")):
-        if not db.scalar(select(User.id).where(User.email == email)):
-            admins.append(User(email=email, password_hash=hash_password(DEMO_PASSWORD), full_name=name, role=UserRole.admin))
+    specs = [
+        ("admin@demo.allergyguard.app", "Knowledge Admin", UserRole.admin),
+        ("reviewer@demo.allergyguard.app", "Knowledge Reviewer", UserRole.reviewer),
+    ]
+    for email, name, role in specs:
+        existing = db.scalar(select(User).where(User.email == email))
+        if existing is None:
+            admins.append(User(email=email, password_hash=hash_password(DEMO_PASSWORD), full_name=name, role=role))
+        elif existing.role != role:
+            existing.role = role
     db.add_all(admins)
     return admins
 

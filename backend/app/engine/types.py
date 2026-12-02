@@ -325,7 +325,7 @@ class AnalysisResult(BaseModel):
     explanation_source: str = "template"  # template | llm
     explanation_grounding: dict = Field(default_factory=dict)
     disclaimer: str = (
-        "AllergyGuard reports the evidence it found and what is still unknown. It does not certify "
-        "food as safe and is not medical advice. Always check with the manufacturer or restaurant "
-        "staff before eating."
+        "AllergyGuard shows what it found in available records and what is still unclear. "
+        "It does not guarantee food is safe and is not medical advice. Always check the package "
+        "or ask restaurant staff before eating."
     )

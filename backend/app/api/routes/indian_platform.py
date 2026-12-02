@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
@@ -421,6 +421,41 @@ def update_passport(data: PassportUpdateIn, user: CurrentCustomer, db: DB) -> di
     db.commit()
     db.refresh(p)
     return _passport_payload(db, user, p)
+
+
+@router.get("/indian/passport/pdf")
+def download_passport_pdf(
+    user: CurrentCustomer,
+    db: DB,
+    mode: str = Query(default="quick", pattern="^(quick|detailed)$"),
+    lang: str = Query(default="", pattern="^(|en|mr|hi)$"),
+) -> Response:
+    from app.services.passport_pdf import build_passport_pdf
+
+    p = db.scalar(select(AllergyPassport).where(AllergyPassport.user_id == user.id))
+    if p is None:
+        p = AllergyPassport(user_id=user.id, preferred_language="en")
+        db.add(p)
+        db.commit()
+        db.refresh(p)
+    payload = _passport_payload(db, user, p)
+    chosen_lang = lang or payload["preferred_language"]
+    pdf_bytes = build_passport_pdf(
+        holder_name=payload["holder_name"],
+        lang=chosen_lang,
+        mode=mode,
+        allergens=payload["allergens"],
+        custom_allergies=payload["custom_allergies"],
+        custom_notes=payload["custom_notes"],
+        emergency_contact=payload["emergency_contact"],
+        consent_given=payload["consent_given"],
+    )
+    fname = f"AllergyGuard-Passport-{mode}-{chosen_lang}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
 
 
 @router.post("/indian/passport/share", status_code=status.HTTP_201_CREATED)

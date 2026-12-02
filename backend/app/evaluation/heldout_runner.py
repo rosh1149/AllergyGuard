@@ -28,7 +28,7 @@ def load(name: str) -> list[dict]:
 
 
 def digest(name: str) -> str:
-    return hashlib.sha256((HERE / f"{name}.json").read_bytes()).hexdigest()
+    return hashlib.sha256((HERE / f"{name}.json").read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def verify_manifest() -> list[str]:

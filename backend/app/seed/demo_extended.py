@@ -244,7 +244,9 @@ def seed_extended_demo(db: Session) -> None:
 
     # 1. Core + Extended Demo Users
     admin = _get_or_create_user(db, email="admin@demo.allergyguard.app", full_name="Knowledge Admin", role=UserRole.admin)
-    reviewer = _get_or_create_user(db, email="reviewer@demo.allergyguard.app", full_name="Knowledge Reviewer", role=UserRole.admin)
+    reviewer = _get_or_create_user(db, email="reviewer@demo.allergyguard.app", full_name="Knowledge Reviewer", role=UserRole.reviewer)
+    if reviewer.role != UserRole.reviewer:
+        reviewer.role = UserRole.reviewer
     owner1 = _get_or_create_user(db, email="owner@demo.allergyguard.app", full_name="Demo Owner (Spice Route)", role=UserRole.restaurant)
     owner2 = _get_or_create_user(db, email="owner2@demo.allergyguard.app", full_name="Vikram Rao (Green Leaf)", role=UserRole.restaurant)
     owner3 = _get_or_create_user(db, email="owner3@demo.allergyguard.app", full_name="Neha Kapoor (Bombay Bakehouse)", role=UserRole.restaurant)

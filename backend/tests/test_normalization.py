@@ -161,6 +161,7 @@ def test_fuzzy_threshold_is_configurable(kb, monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, "fuzzy_phrase_threshold", 99.5)
     monkeypatch.setattr(s, "fuzzy_word_threshold", 99.5)
+    monkeypatch.setattr(s, "semantic_enabled", False)
     n = norm(kb, "hazelnutt")["hazelnutt"]
     assert n.resolution.status == "unresolved" and n.method == "none"
 

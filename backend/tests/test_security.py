@@ -234,6 +234,9 @@ def test_only_auth_and_health_work_without_signing_in(client):
         "/api/indian/awareness",
         "/api/indian/search",
         "/api/public/passport/{raw_token}",
+        "/api/ingredient-images/fallback/{category}",
+        "/api/ingredient-images/file/{image_id}",
+        "/api/ingredient-images/lookup",
     }, open_paths
 
 

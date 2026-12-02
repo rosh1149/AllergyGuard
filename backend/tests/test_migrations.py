@@ -61,10 +61,10 @@ def test_every_migration_rolls_back_and_forward(mig_engine):
     reset_database(mig_engine)
     cfg = _cfg(mig_engine)
     command.upgrade(cfg, "head")
-    command.downgrade(cfg, "-1")  # 0003: branch coordinates
+    command.downgrade(cfg, "0002")  # roll back 0007..0003 (removes branch coordinates)
     assert current_revision(mig_engine) != head_revision()
     assert {"latitude", "longitude"}.isdisjoint(c["name"] for c in inspect(mig_engine).get_columns("branches"))
-    command.downgrade(cfg, "-1")  # 0002: assessments index
+    command.downgrade(cfg, "0001")  # roll back 0002 (removes assessments index)
     assert "ix_assessments_kind_created_at" not in {
         i["name"] for i in inspect(mig_engine).get_indexes("assessments")}
     command.downgrade(cfg, "base")  # all the way down: nothing of ours is left

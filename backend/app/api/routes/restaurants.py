@@ -343,6 +343,47 @@ def verify_recipe_version(item_id: int, version_id: int, m: Editor, db: DB) -> R
     return version_out(db, get_knowledge_base(db), version)
 
 
+class RecipeAiAssistIn(BaseModel):
+    raw_text: str = Field(min_length=2, max_length=4000)
+
+
+@router.post("/menu/ai-assist")
+def ai_assist_recipe(data: RecipeAiAssistIn, m: Manager, db: DB) -> dict:
+    """Suggest standardized ingredients & candidate allergens from pasted recipe text.
+    Never auto-saves or marks a recipe as verified."""
+    from app.core.llm import llm_service
+    from app.engine.normalize import normalize_ingredients
+
+    kb = get_knowledge_base(db)
+    kb_terms = sorted(kb.alias_to_concept.keys())[:120]
+    ai_res = llm_service.assist_recipe_draft(data.raw_text, kb_terms)
+    if ai_res is not None:
+        return {"source": "gemini", **ai_res.model_dump()}
+
+    # Deterministic fallback when Gemini is unavailable
+    parsed = normalize_ingredients(kb, data.raw_text)
+    items = []
+    for n in parsed:
+        if not n.counts:
+            continue
+        codes = sorted({x.allergen_code for x in kb.match(n.text)})
+        items.append(
+            {
+                "original": n.original,
+                "standardized_name": n.text,
+                "candidate_allergens": codes,
+                "is_compound": n.role == "compound",
+                "note": "Matched with deterministic engine (AI unavailable).",
+            }
+        )
+    return {
+        "source": "deterministic_fallback",
+        "items": items,
+        "compound_groups": [],
+        "notes": "Suggestions only. Review and confirm every ingredient before saving.",
+    }
+
+
 @router.post("/ingredients/check", response_model=list[IngredientCheckOut])
 def check_ingredients(data: IngredientCheckIn, m: Member, db: DB) -> list[IngredientCheckOut]:
     """Suggest allergen codes for ingredient names (helps staff fill in allergen records)."""

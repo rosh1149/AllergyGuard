@@ -409,8 +409,9 @@ def normalize_item(kb: KnowledgeBase, original: str, role: str, parent: str | No
             # Safety rule: semantic similarity never proves an unknown ingredient is harmless.
             suggestion = sem.matched_phrase
 
+    extra_cands = fuzzy_candidates(kb, spelled) + ([] if suggestion else sem_candidates)
     all_candidates = ([suggestion] if suggestion else []) + [
-        c for c in (fuzzy_candidates(kb, spelled) + sem_candidates) if c != suggestion
+        c for c in extra_cands if c != suggestion
     ]
     all_candidates = list(dict.fromkeys(all_candidates))
     return NormalizedIngredient(

@@ -14,19 +14,25 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _add_column_if_missing(table: str, col: sa.Column) -> None:
+    existing = {c["name"] for c in sa.inspect(op.get_bind()).get_columns(table)}
+    if col.name not in existing:
+        op.add_column(table, col)
+
+
 def upgrade() -> None:
     # Enrich existing recipe_versions, ingredient_records, and audit_records
-    op.add_column("recipe_versions", sa.Column("preparation_notes", sa.Text(), nullable=False, server_default=""))
-    op.add_column("recipe_versions", sa.Column("supplier_info", sa.String(length=200), nullable=False, server_default=""))
-    op.add_column("recipe_versions", sa.Column("declaration_source", sa.String(length=100), nullable=False, server_default="restaurant"))
-    op.add_column("ingredient_records", sa.Column("quantity_label", sa.String(length=80), nullable=False, server_default=""))
+    _add_column_if_missing("recipe_versions", sa.Column("preparation_notes", sa.Text(), nullable=False, server_default=""))
+    _add_column_if_missing("recipe_versions", sa.Column("supplier_info", sa.String(length=200), nullable=False, server_default=""))
+    _add_column_if_missing("recipe_versions", sa.Column("declaration_source", sa.String(length=100), nullable=False, server_default="restaurant"))
+    _add_column_if_missing("ingredient_records", sa.Column("quantity_label", sa.String(length=80), nullable=False, server_default=""))
 
-    op.add_column("audit_records", sa.Column("user_role", sa.String(length=30), nullable=False, server_default=""))
-    op.add_column("audit_records", sa.Column("previous_value", sa.JSON(), nullable=True))
-    op.add_column("audit_records", sa.Column("new_value", sa.JSON(), nullable=True))
-    op.add_column("audit_records", sa.Column("reason", sa.Text(), nullable=False, server_default=""))
-    op.add_column("audit_records", sa.Column("approval_status", sa.String(length=40), nullable=False, server_default=""))
-    op.add_column("audit_records", sa.Column("related_event_id", sa.String(length=64), nullable=False, server_default=""))
+    _add_column_if_missing("audit_records", sa.Column("user_role", sa.String(length=30), nullable=False, server_default=""))
+    _add_column_if_missing("audit_records", sa.Column("previous_value", sa.JSON(), nullable=True))
+    _add_column_if_missing("audit_records", sa.Column("new_value", sa.JSON(), nullable=True))
+    _add_column_if_missing("audit_records", sa.Column("reason", sa.Text(), nullable=False, server_default=""))
+    _add_column_if_missing("audit_records", sa.Column("approval_status", sa.String(length=40), nullable=False, server_default=""))
+    _add_column_if_missing("audit_records", sa.Column("related_event_id", sa.String(length=64), nullable=False, server_default=""))
 
     op.create_table(
         "community_reports",
@@ -61,10 +67,11 @@ def upgrade() -> None:
         sa.Column("proposed_change_note", sa.Text(), nullable=False, server_default=""),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True
     )
-    op.create_index("ix_community_reports_rest_status", "community_reports", ["restaurant_id", "status"])
-    op.create_index("ix_community_reports_item_created", "community_reports", ["menu_item_id", "created_at"])
-    op.create_index("ix_community_reports_submission_hash", "community_reports", ["submission_hash"])
+    op.create_index("ix_community_reports_rest_status", "community_reports", ["restaurant_id", "status"], if_not_exists=True)
+    op.create_index("ix_community_reports_item_created", "community_reports", ["menu_item_id", "created_at"], if_not_exists=True)
+    op.create_index("ix_community_reports_submission_hash", "community_reports", ["submission_hash"], if_not_exists=True)
 
     op.create_table(
         "restaurant_report_responses",
@@ -76,8 +83,9 @@ def upgrade() -> None:
         sa.Column("response_text", sa.Text(), nullable=False, server_default=""),
         sa.Column("proposed_payload", sa.JSON(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True
     )
-    op.create_index("ix_restaurant_report_responses_report_id", "restaurant_report_responses", ["report_id"])
+    op.create_index("ix_restaurant_report_responses_report_id", "restaurant_report_responses", ["report_id"], if_not_exists=True)
 
     op.create_table(
         "moderation_decisions",
@@ -90,8 +98,9 @@ def upgrade() -> None:
         sa.Column("notes", sa.Text(), nullable=False, server_default=""),
         sa.Column("applied_recipe_version_id", sa.Integer(), sa.ForeignKey("recipe_versions.id", ondelete="SET NULL"), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True
     )
-    op.create_index("ix_moderation_decisions_report_id", "moderation_decisions", ["report_id"])
+    op.create_index("ix_moderation_decisions_report_id", "moderation_decisions", ["report_id"], if_not_exists=True)
 
     op.create_table(
         "notifications",
@@ -106,8 +115,9 @@ def upgrade() -> None:
         sa.Column("is_read", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True
     )
-    op.create_index("ix_notifications_user_unread", "notifications", ["user_id", "is_read", "created_at"])
+    op.create_index("ix_notifications_user_unread", "notifications", ["user_id", "is_read", "created_at"], if_not_exists=True)
 
     op.create_table(
         "notification_preferences",
@@ -119,6 +129,7 @@ def upgrade() -> None:
         sa.Column("moderation_alerts_enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("followed_only", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True
     )
 
     op.create_table(
@@ -129,6 +140,7 @@ def upgrade() -> None:
         sa.Column("is_favorite", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("user_id", "restaurant_id"),
+        if_not_exists=True
     )
 
     op.create_table(
@@ -138,6 +150,7 @@ def upgrade() -> None:
         sa.Column("menu_item_id", sa.Integer(), sa.ForeignKey("menu_items.id", ondelete="CASCADE"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("user_id", "menu_item_id"),
+        if_not_exists=True
     )
 
     op.create_table(
@@ -152,9 +165,10 @@ def upgrade() -> None:
         sa.Column("actor_role", sa.String(length=30), nullable=False, server_default=""),
         sa.Column("payload", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True
     )
-    op.create_index("ix_domain_events_event_type", "domain_events", ["event_type"])
-    op.create_index("ix_domain_events_restaurant_id", "domain_events", ["restaurant_id"])
+    op.create_index("ix_domain_events_event_type", "domain_events", ["event_type"], if_not_exists=True)
+    op.create_index("ix_domain_events_restaurant_id", "domain_events", ["restaurant_id"], if_not_exists=True)
 
 
 def downgrade() -> None:

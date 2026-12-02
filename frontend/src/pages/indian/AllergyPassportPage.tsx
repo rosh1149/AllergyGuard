@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
-import { api } from "../../api/client";
+import { api, getToken } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { BrandShieldIcon, CheckCircleIcon, IdCardIcon, OutcomeIcon } from "../../components/Icons";
 import { Alert, PageHeader, Spinner } from "../../components/ui";
@@ -320,6 +320,29 @@ export function AllergyPassportPage() {
     }
   }
 
+  async function downloadPdf(mode: PrintMode) {
+    setError("");
+    setPrintMode(mode);
+    try {
+      const token = getToken();
+      const res = await fetch(`/api/indian/passport/pdf?mode=${mode}&lang=${lang}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Could not generate PDF (${res.status}).`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `AllergyGuard-Passport-${mode}-${lang}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
   function triggerPrint(mode: PrintMode) {
     setPrintMode(mode);
     const prevTitle = document.title;
@@ -347,11 +370,14 @@ export function AllergyPassportPage() {
           subtitle={t("passportSub")}
           action={
             <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
-              <button type="button" className="secondary small" onClick={() => triggerPrint("quick")}>
+              <button type="button" className="secondary small" onClick={() => downloadPdf("quick")}>
                 <IdCardIcon size={16} /> Quick Allergy Card (1-Page PDF)
               </button>
-              <button type="button" className="primary small" onClick={() => triggerPrint("detailed")}>
+              <button type="button" className="primary small" onClick={() => downloadPdf("detailed")}>
                 <IdCardIcon size={16} /> Detailed Passport (PDF)
+              </button>
+              <button type="button" className="small" onClick={() => triggerPrint("quick")}>
+                Print
               </button>
             </div>
           }

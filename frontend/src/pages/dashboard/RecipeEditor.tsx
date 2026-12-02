@@ -86,6 +86,45 @@ export function RecipeEditor({
   const [checking, setChecking] = useState(false);
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [pasteText, setPasteText] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<
+    { original: string; standardized_name: string; candidate_allergens: string[]; is_compound: boolean; note: string }[]
+  >([]);
+  const [aiSource, setAiSource] = useState("");
+
+  const runAiAssist = async () => {
+    if (!pasteText.trim()) return;
+    setAiBusy(true);
+    setError(null);
+    try {
+      const res = await api<{
+        source: string;
+        items: { original: string; standardized_name: string; candidate_allergens: string[]; is_compound: boolean; note: string }[];
+      }>(`/restaurants/${rid}/menu/ai-assist`, {
+        method: "POST",
+        json: { raw_text: pasteText },
+      });
+      setAiSuggestions(res.items);
+      setAiSource(res.source);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const acceptAiItem = (item: { standardized_name: string; candidate_allergens: string[]; note: string }) => {
+    const existing = value.ingredients.filter((i) => i.name.trim());
+    onChange({
+      ...value,
+      ingredients: [
+        ...existing,
+        { name: item.standardized_name, notes: item.note, allergen_codes: item.candidate_allergens },
+      ],
+    });
+    setAiSuggestions((prev) => prev.filter((x) => x.standardized_name !== item.standardized_name));
+  };
 
   const setCC = (i: number, patch: Partial<CrossContactRecord>) =>
     onChange({ ...value, cross_contacts: value.cross_contacts.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -206,6 +245,41 @@ export function RecipeEditor({
           I confirm these records are accurate (mark as verified)
         </label>
       )}
+
+      <section className="card-subtle" style={{ marginTop: "1rem", padding: "0.85rem" }}>
+        <strong>AI Recipe Assistant (Suggestions only)</strong>
+        <p className="muted" style={{ margin: "0.25rem 0 0.5rem", fontSize: "0.86rem" }}>
+          Paste raw recipe text to get suggested ingredient names and allergens. Nothing is saved until you accept and save.
+        </p>
+        <div className="row" style={{ gap: "0.5rem" }}>
+          <input
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+            placeholder="e.g. Flour, butter, milk, choc chips, soy lecithin, almond powder"
+            style={{ flex: 1 }}
+          />
+          <button type="button" className="small" onClick={runAiAssist} disabled={aiBusy || !pasteText.trim()}>
+            {aiBusy ? "Checking..." : "Get AI Suggestions"}
+          </button>
+        </div>
+        {aiSuggestions.length > 0 && (
+          <div className="stack-sm" style={{ marginTop: "0.6rem" }}>
+            <small className="muted">Source: {aiSource === "gemini" ? "Gemini AI (unverified)" : "Built-in engine"}</small>
+            {aiSuggestions.map((it, idx) => (
+              <div key={idx} className="spread" style={{ gap: "0.5rem", padding: "0.4rem 0", borderBottom: "1px solid var(--ag-border)" }}>
+                <div>
+                  <strong>{it.standardized_name}</strong>
+                  {it.candidate_allergens.length > 0 && <small className="muted"> · {it.candidate_allergens.join(", ")}</small>}
+                </div>
+                <div className="row" style={{ gap: "0.35rem" }}>
+                  <button type="button" className="small primary" onClick={() => acceptAiItem(it)}>Accept</button>
+                  <button type="button" className="small" onClick={() => setAiSuggestions((p) => p.filter((_, j) => j !== idx))}>Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

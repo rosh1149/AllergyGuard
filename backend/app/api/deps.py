@@ -48,6 +48,15 @@ def require_customer(user: CurrentUser) -> User:
 CurrentCustomer = Annotated[User, Depends(require_customer)]
 
 
+def require_reviewer(user: CurrentUser) -> User:
+    if user.role not in (UserRole.reviewer, UserRole.admin):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Knowledge reviewer account required.")
+    return user
+
+
+CurrentReviewer = Annotated[User, Depends(require_reviewer)]
+
+
 def require_admin(user: CurrentUser) -> User:
     if user.role != UserRole.admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Knowledge administrator account required.")

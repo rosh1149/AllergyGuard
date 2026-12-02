@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
-from app.api.deps import DB, CurrentAdmin, CurrentUser
+from app.api.deps import DB, CurrentAdmin, CurrentReviewer, CurrentUser
 from app.engine.service import get_knowledge_base, knowledge_version, load_knowledge_base
 from app.knowledge.validation import validate_kb
 from app.seed.knowledge_seed import FOODON as FOODON_META
@@ -174,7 +174,7 @@ def create_proposal(data: ProposalIn, admin: CurrentAdmin, db: DB) -> dict[str, 
 
 
 @router.get("/proposals")
-def list_proposals(_: CurrentAdmin, db: DB, proposal_status: Annotated[ProposalStatus | None, Query(alias="status")] = None) -> list[dict[str, Any]]:
+def list_proposals(_: CurrentReviewer, db: DB, proposal_status: Annotated[ProposalStatus | None, Query(alias="status")] = None) -> list[dict[str, Any]]:
     stmt = select(KnowledgeProposal).order_by(KnowledgeProposal.id.desc())
     if proposal_status:
         stmt = stmt.where(KnowledgeProposal.status == proposal_status)
@@ -201,7 +201,7 @@ class UnresolvedDecisionIn(BaseModel):
 
 
 @router.get("/unresolved")
-def list_unresolved(_: CurrentAdmin, db: DB, unresolved_status: Annotated[UnresolvedStatus, Query(alias="status")] = UnresolvedStatus.open,
+def list_unresolved(_: CurrentReviewer, db: DB, unresolved_status: Annotated[UnresolvedStatus, Query(alias="status")] = UnresolvedStatus.open,
                     limit: Annotated[int, Query(ge=1, le=500)] = 100) -> list[dict[str, Any]]:
     rows = db.scalars(select(UnresolvedIngredient).where(UnresolvedIngredient.status == unresolved_status)
                       .order_by(UnresolvedIngredient.occurrences.desc(), UnresolvedIngredient.last_seen.desc()).limit(limit)).all()

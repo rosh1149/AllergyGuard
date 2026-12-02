@@ -48,11 +48,11 @@ const COMPLETENESS: Record<string, string> = {
 };
 
 const METHODS: Record<string, string> = {
-  spelling: "spelling corrected",
-  ocr_correction: "photo misread corrected",
-  fuzzy: "closest known name",
-  semantic: "semantic match (needs confirmation)",
-  qualified: "source named on label",
+  spelling: "spelling fixed",
+  ocr_correction: "photo text fixed",
+  fuzzy: "close name match",
+  semantic: "similar meaning (please check)",
+  qualified: "source shown on label",
 };
 
 function dateOnly(iso?: string | null) {
@@ -85,8 +85,8 @@ function EvidenceLine({ e }: { e: EvidenceRef }) {
           {e.source_reference || e.source_name}
           {e.source_verification && ` · ${VERIFICATION[e.source_verification] ?? e.source_verification}`}
           {e.source_as_of && ` · as of ${dateOnly(e.source_as_of)}`}
-          {e.match_confidence != null && e.match_confidence < 1 && ` · match confidence ${Math.round(e.match_confidence * 100)}%`}
-          {e.needs_confirmation && " · needs manual confirmation"}
+          {e.match_confidence != null && e.match_confidence < 1 && ` · confidence ${Math.round(e.match_confidence * 100)}%`}
+          {e.needs_confirmation && " · please check on the label"}
         </small>
       </div>
     </li>
@@ -475,7 +475,7 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
         {result.explanation_grounding && result.explanation_grounding.mode && (
           <div style={{ marginTop: "0.5rem" }}>
             <small className="muted">
-              Grounding: {result.explanation_grounding.mode === "claude_rag" ? "Claude RAG (verified KB context)" : "Deterministic template"}
+              Grounding: {result.explanation_grounding.mode === "gemini_rag" ? "Gemini AI (using verified records)" : "Built-in template"}
               {typeof result.explanation_grounding.evidence_items === "number" && ` · ${result.explanation_grounding.evidence_items} evidence items`}
               {typeof result.explanation_grounding.foodon_concepts === "number" && result.explanation_grounding.foodon_concepts > 0 && ` · ${result.explanation_grounding.foodon_concepts} FoodOn concepts`}
             </small>
@@ -543,6 +543,15 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
       {result.trace && result.trace.length > 0 && (
         <TraceView trace={result.trace} duration={result.duration_ms} knowledgeVersion={result.knowledge_version} />
       )}
+
+      <div style={{ marginTop: "0.6rem" }}>
+        <Link
+          className="btn btn-sm"
+          to={`/community/share?sourceKind=packaged&ingredient=${encodeURIComponent(result.your_allergens.find((a) => a.outcome === "PRESENT")?.evidence?.[0]?.ingredient || result.identity_label || "")}&allergen=${encodeURIComponent(result.your_allergens.find((a) => a.outcome === "PRESENT")?.name || "")}&product=${encodeURIComponent(result.identity_label || "")}`}
+        >
+          Share This Finding With the AllergyGuard Community
+        </Link>
+      </div>
 
       <p className="disclaimer">{result.disclaimer}</p>
     </div>

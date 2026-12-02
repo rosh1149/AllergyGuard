@@ -248,7 +248,7 @@ def test_nonspecific_ingredients_listed(kb):
 def test_template_never_claims_safety(kb):
     _, r = outcomes(kb, [label("rice, salt")], {"milk"})
     text = template_explanation(r)
-    assert "not a guarantee" in text
+    assert "does not guarantee" in text
     assert _acceptable(text, r)
 
 

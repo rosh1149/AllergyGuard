@@ -161,6 +161,7 @@ class RegulatoryEntry(Base):
 
 class ProposalStatus(str, enum.Enum):
     pending = "pending"
+    reviewed = "reviewed"
     approved = "approved"
     rejected = "rejected"
 
@@ -189,6 +190,10 @@ class KnowledgeProposal(TimestampMixin, Base):
         Enum(ProposalStatus, name="proposal_status"), default=ProposalStatus.pending, index=True
     )
     proposed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewer_recommendation: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    reviewer_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_note: Mapped[str] = mapped_column(Text, default="")

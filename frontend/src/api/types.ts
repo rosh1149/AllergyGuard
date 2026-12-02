@@ -1,7 +1,7 @@
 ﻿// Mirrors the backend response models (backend/app/**/schemas, engine/types.py).
 
 export type Outcome = "PRESENT" | "POSSIBLE_CROSS_CONTACT" | "UNKNOWN" | "NOT_LISTED_IN_VERIFIED_RECORDS";
-export type UserRole = "customer" | "restaurant" | "admin";
+export type UserRole = "customer" | "restaurant" | "reviewer" | "admin";
 export type MembershipRole = "owner" | "manager" | "staff";
 
 export interface Allergen {
@@ -271,6 +271,17 @@ export interface PackagedAnalysis {
     heading_found: boolean;
     ingredients_text: string;
     confidence: number;
+    ai_interpretation?: {
+      suggested_statement: string;
+      suggestions: {
+        original_fragment: string;
+        suggested_text: string;
+        reason: string;
+        is_compound: boolean;
+      }[];
+      compound_groups: string[];
+      unverified_note: string;
+    } | null;
   };
   images: { width: number; height: number; sharpness: number; brightness: number; issues: string[] }[];
   steps: Step[];

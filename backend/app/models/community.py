@@ -35,6 +35,7 @@ class CommunityReportStatus(str, enum.Enum):
     UNDER_REVIEW = "UNDER_REVIEW"
     RESTAURANT_RESPONDED = "RESTAURANT_RESPONDED"
     CORRECTION_PROPOSED = "CORRECTION_PROPOSED"
+    EXPERT_REVIEWED = "EXPERT_REVIEWED"
     ADMIN_REVIEW_REQUIRED = "ADMIN_REVIEW_REQUIRED"
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"
@@ -69,10 +70,19 @@ VALID_REPORT_TRANSITIONS: dict[CommunityReportStatus, set[CommunityReportStatus]
         CommunityReportStatus.RESOLVED,
     },
     CommunityReportStatus.CORRECTION_PROPOSED: {
+        CommunityReportStatus.EXPERT_REVIEWED,
         CommunityReportStatus.ADMIN_REVIEW_REQUIRED,
         CommunityReportStatus.APPROVED,
         CommunityReportStatus.REJECTED,
         CommunityReportStatus.DISPUTED,
+    },
+    CommunityReportStatus.EXPERT_REVIEWED: {
+        CommunityReportStatus.ADMIN_REVIEW_REQUIRED,
+        CommunityReportStatus.UNDER_REVIEW,
+        CommunityReportStatus.APPROVED,
+        CommunityReportStatus.REJECTED,
+        CommunityReportStatus.DISPUTED,
+        CommunityReportStatus.RESOLVED,
     },
     CommunityReportStatus.ADMIN_REVIEW_REQUIRED: {
         CommunityReportStatus.APPROVED,
@@ -154,6 +164,11 @@ class CommunityReport(TimestampMixin, Base):
     proposed_allergens: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     proposed_cross_contact: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     proposed_change_note: Mapped[str] = mapped_column(Text, default="")
+
+    reviewer_recommendation: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    reviewer_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     responses: Mapped[list["RestaurantReportResponse"]] = relationship(
         back_populates="report", cascade="all, delete-orphan", order_by="RestaurantReportResponse.created_at"
@@ -267,3 +282,78 @@ class DomainEvent(Base):
     actor_role: Mapped[str] = mapped_column(String(30), default="")
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class ContributionStatus(str, enum.Enum):
+    SUBMITTED = "SUBMITTED"
+    UNDER_REVIEW = "UNDER_REVIEW"
+    COMMUNITY_CONFIRMED = "COMMUNITY_CONFIRMED"
+    EXPERT_REVIEWED = "EXPERT_REVIEWED"
+    ADMIN_APPROVED = "ADMIN_APPROVED"
+    REJECTED = "REJECTED"
+    DISPUTED = "DISPUTED"
+    OUTDATED = "OUTDATED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class CommunityContribution(TimestampMixin, Base):
+    """Workflow B: Customer-shared allergy/ingredient finding for community discovery.
+    Never automatically treated as a verified allergen fact."""
+
+    __tablename__ = "community_contributions"
+    __table_args__ = (
+        Index("ix_ccontrib_concept_status", "normalized_concept", "status"),
+        Index("ix_ccontrib_brand_variant", "brand", "product_variant"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contributor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    anonymous_display: Mapped[bool] = mapped_column(Boolean, default=True)
+    display_alias: Mapped[str] = mapped_column(String(80), default="Community member")
+
+    source_kind: Mapped[str] = mapped_column(String(30))  # packaged | restaurant | text | ingredient
+    normalized_concept: Mapped[str] = mapped_column(String(200), index=True)
+    ingredient_name: Mapped[str] = mapped_column(String(200))
+    detected_allergen: Mapped[str] = mapped_column(String(100), default="", index=True)
+    product_name: Mapped[str] = mapped_column(String(200), default="")
+    brand: Mapped[str] = mapped_column(String(200), default="", index=True)
+    product_variant: Mapped[str] = mapped_column(String(200), default="")
+    restaurant_id: Mapped[int | None] = mapped_column(ForeignKey("restaurants.id", ondelete="SET NULL"), nullable=True, index=True)
+    branch_id: Mapped[int | None] = mapped_column(ForeignKey("branches.id", ondelete="SET NULL"), nullable=True, index=True)
+    dish_name: Mapped[str] = mapped_column(String(200), default="")
+    evidence_source: Mapped[str] = mapped_column(String(50), default="manual")  # ocr | manual | label | menu
+    observation_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    label_details: Mapped[str] = mapped_column(Text, default="")
+    user_confirmed_accuracy: Mapped[bool] = mapped_column(Boolean, default=True)
+    consent_to_share: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    status: Mapped[str] = mapped_column(String(40), default=ContributionStatus.SUBMITTED.value, index=True)
+    confirmation_count: Mapped[int] = mapped_column(Integer, default=0)
+    dispute_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    reviewer_recommendation: Mapped[str] = mapped_column(String(30), default="")
+    reviewer_notes: Mapped[str] = mapped_column(Text, default="")
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    admin_decision_notes: Mapped[str] = mapped_column(Text, default="")
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    confirmations: Mapped[list["CommunityConfirmation"]] = relationship(
+        back_populates="contribution", cascade="all, delete-orphan"
+    )
+
+
+class CommunityConfirmation(Base):
+    __tablename__ = "community_confirmations"
+    __table_args__ = (UniqueConstraint("contribution_id", "user_id", "kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contribution_id: Mapped[int] = mapped_column(ForeignKey("community_contributions.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # confirm | dispute | outdated
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    contribution: Mapped[CommunityContribution] = relationship(back_populates="confirmations")

@@ -11,7 +11,7 @@ from app.knowledge.validation import validate_graph, validate_kb
 from app.models import ConceptRelation, IngredientConcept, KnowledgeStatus, RelationType
 from app.seed.concept_data import CONCEPT_TYPES, CONCEPTS
 from app.seed.seed import DEMO_ADMIN_EMAILS
-from tests.helpers import login, new_customer
+from tests.helpers import login, new_admin, new_customer
 from tests.kb_fixture import build_kb
 
 U, NL, P = Outcome.UNKNOWN, Outcome.NOT_LISTED_IN_VERIFIED_RECORDS, Outcome.PRESENT
@@ -158,7 +158,7 @@ def test_concept_types_in_database_and_summary(client):
 
 
 def test_foodon_mapping_change_is_reviewed_and_logged(client):
-    admin, reviewer = (login(client, e) for e in DEMO_ADMIN_EMAILS)
+    admin, reviewer = login(client, DEMO_ADMIN_EMAILS[0]), new_admin(client)
     assert client.post("/api/knowledge/proposals", headers=admin, json={
         "kind": "foodon_mapping", "payload": {"concept": "ghee", "foodon_id": "FOODON:123"}}).status_code == 422
     before = client.get("/api/knowledge/concepts/ghee", headers=admin).json()["foodon_id"]

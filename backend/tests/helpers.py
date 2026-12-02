@@ -13,6 +13,21 @@ def login(client, email, password="Demo1234!") -> dict:
     return auth(r.json()["access_token"])
 
 
+def new_admin(client) -> dict:
+    """Create a second administrator account in the test DB and return auth headers."""
+    from app.core.security import create_access_token, hash_password
+    from app.db.session import SessionLocal
+    from app.models import User, UserRole
+
+    email = f"admin{next(_n)}@example.com"
+    with SessionLocal() as db:
+        u = User(email=email, password_hash=hash_password("Passw0rd!"), full_name="Second Admin", role=UserRole.admin)
+        db.add(u)
+        db.commit()
+        db.refresh(u)
+        return auth(create_access_token(u.id, u.role.value))
+
+
 def new_customer(client, codes=("milk",), custom=()) -> dict:
     email = f"cust{next(_n)}@example.com"
     r = client.post(

@@ -15,7 +15,7 @@ from app.models import ConceptRelation, IngredientConcept
 from app.seed.concept_data import RELATIONS
 from app.engine.knowledge import KnowledgeBase
 from app.seed.seed import DEMO_ADMIN_EMAILS
-from tests.helpers import login
+from tests.helpers import login, new_admin
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +87,7 @@ def test_cli_report_and_exit_code(tmp_path):
 
 def test_knowledge_change_blocked_by_safety_benchmark(client):
     """Retiring lysozyme's egg link isn't covered by the original regression list, but the benchmark catches it."""
-    admin, reviewer = (login(client, e) for e in DEMO_ADMIN_EMAILS)
+    admin, reviewer = login(client, DEMO_ADMIN_EMAILS[0]), new_admin(client)
     with SessionLocal() as db:
         lys = db.scalar(select(IngredientConcept).where(IngredientConcept.slug == "lysozyme"))
         rel = db.scalar(select(ConceptRelation).where(ConceptRelation.subject_id == lys.id))

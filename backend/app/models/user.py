@@ -10,6 +10,7 @@ from app.models.common import TimestampMixin
 class UserRole(str, enum.Enum):
     customer = "customer"
     restaurant = "restaurant"
+    reviewer = "reviewer"
     admin = "admin"
 
 

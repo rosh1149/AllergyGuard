@@ -135,8 +135,8 @@ def test_model_and_claude_fallback(monkeypatch):
     sem_off = semantic_match(kb, "soya protein isolate")
     assert sem_off.match_status == "none"
 
-    # Claude unavailable -> falls back to deterministic template with grounding metadata
-    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    # Gemini unavailable -> falls back to deterministic template with grounding metadata
+    monkeypatch.setattr(settings, "gemini_api_key", "")
     res = _analyze_text(kb, "wheat flour, milk powder", ["milk"])
     assert res.explanation_source == "template"
     assert res.explanation_grounding["mode"] == "deterministic_template"

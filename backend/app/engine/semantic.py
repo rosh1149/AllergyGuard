@@ -74,6 +74,7 @@ class _TfidfNgramEncoder:
                 doc_freq[f] = doc_freq.get(f, 0) + 1
 
         n_docs = max(len(corpus), 1)
+        self.oov_idf = float(np.log(1.0 + n_docs) + 1.0)
         self.vocab = {f: idx for idx, f in enumerate(sorted(doc_freq))}
         self.idf = np.zeros(len(self.vocab), dtype=np.float32)
         for f, idx in self.vocab.items():
@@ -102,15 +103,21 @@ class _TfidfNgramEncoder:
         if dim == 0 or not texts:
             return np.zeros((len(texts), max(dim, 1)), dtype=np.float32)
         mat = np.zeros((len(texts), dim), dtype=np.float32)
+        oov_sq = np.zeros((len(texts), 1), dtype=np.float32)
         for row, text in enumerate(texts):
             counts: dict[int, float] = {}
+            oov_counts: dict[str, float] = {}
             for f in self._features(text):
                 idx = self.vocab.get(f)
                 if idx is not None:
                     counts[idx] = counts.get(idx, 0.0) + 1.0
+                else:
+                    oov_counts[f] = oov_counts.get(f, 0.0) + 1.0
             for idx, cnt in counts.items():
                 mat[row, idx] = (1.0 + float(np.log(cnt))) * self.idf[idx]
-        norms = np.linalg.norm(mat, axis=1, keepdims=True)
+            if oov_counts:
+                oov_sq[row, 0] = sum(((1.0 + float(np.log(cnt))) * self.oov_idf) ** 2 for cnt in oov_counts.values())
+        norms = np.sqrt(np.sum(mat * mat, axis=1, keepdims=True) + oov_sq)
         norms[norms == 0.0] = 1.0
         return mat / norms
 
