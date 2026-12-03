@@ -157,6 +157,23 @@ def test_fuzzy_match_adds_allergen(kb, written, allergen):
     assert n.method == "fuzzy" and allergen in allergens(n) and 0 < n.confidence < 0.9
 
 
+def test_fuzzy_match_never_produces_present_s064_regression(kb):
+    """High-similarity fuzzy matches (including S064 'hazelnutt') must stay UNKNOWN pending confirmation."""
+    _, r = outcomes(kb, "rice, hazelnutt, salt", {"tree_nuts"})
+    tn = next(a for a in r.your_allergens if a.code == "tree_nuts")
+    assert tn.outcome == Outcome.UNKNOWN
+    assert tn.evidence and tn.evidence[0].kind == "candidate"
+    assert tn.evidence[0].match_method == "fuzzy"
+    assert tn.evidence[0].needs_confirmation is True
+    assert any("confirm" in lim.lower() for lim in r.limitations)
+
+    # Ambiguous near-match stays unresolved / UNKNOWN and preserves provenance
+    _, r_amb = outcomes(kb, "rice, penaut oil, salt", {"peanuts"})
+    pn = next(a for a in r_amb.your_allergens if a.code == "peanuts")
+    assert pn.outcome == Outcome.UNKNOWN
+    assert pn.evidence and pn.evidence[0].match_method == "fuzzy"
+
+
 def test_fuzzy_threshold_is_configurable(kb, monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, "fuzzy_phrase_threshold", 99.5)

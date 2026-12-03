@@ -68,7 +68,12 @@ Hard rules:
 
 _FORBIDDEN = re.compile(
     r"\b(is|are|it's|looks|seems|should be|perfectly|completely|totally)\s+(safe|fine|ok|okay)\b"
-    r"|\bsafe\s+(to|for)\s+(eat|consume|you)\b|\ballergen[\s-]free\b|\bno\s+risk\b|(?<!not a )(?<!no )(?<!does not )(?<!cannot )\bguarantee",
+    r"|\bsafe\s+(to|for)\s+(eat|consume|you)\b|\byou\s+can\s+(?:safely\s+)?(?:eat|enjoy|consume)\b"
+    r"|\benjoy\s+(?:it|this|with\s+confidence)\b|\bnothing\s+to\s+worry\b|\bharmless\b"
+    r"|\ballergen[\s-]free\b|\bno\s+risk\b|\bno\s+cross[\s-]contact(?:\s+risk)?\b"
+    r"|(?<!not )\bproof\s+of\s+absence\b|\bproven\s+absent\b|\bcompletely\s+absent\b"
+    r"|\bdefinitely\s+(?:absent|free|not\s+present)\b"
+    r"|(?<!not a )(?<!no )(?<!does not )(?<!cannot )\bguarantee",
     re.I,
 )
 
@@ -116,17 +121,40 @@ def _llm_payload(result: AnalysisResult) -> str:
     )
 
 
+def _clause_matches_outcome(ctx: str, outcome: Outcome) -> bool:
+    if outcome == Outcome.PRESENT:
+        if re.search(r"\b(not listed|not found|unknown|absent)\b", ctx):
+            return False
+        return bool(re.search(r"(?<!\bnot )\b(present|found|contains|detected)\b", ctx))
+    if outcome == Outcome.POSSIBLE_CROSS_CONTACT:
+        if re.search(r"\b(confirmed present|no cross[\s-]contact|not listed in)\b", ctx):
+            return False
+        return bool(re.search(r"\b(cross[\s-]contact|may contain)\b", ctx))
+    if outcome == Outcome.UNKNOWN:
+        if re.search(r"\b(not listed in|confirmed|definitely)\b", ctx) or re.search(r"(?<!\bnot )\bpresent\b", ctx):
+            return False
+        return bool(re.search(r"\b(unknown|unclear|not enough|cannot|could not|unverified)\b", ctx))
+    if outcome == Outcome.NOT_LISTED_IN_VERIFIED_RECORDS:
+        if re.search(r"(?<!\bnot )\bpresent\b", ctx) or re.search(r"(?<!\bnot proof that it is )(?<!\bnot proof it is )\babsent\b", ctx):
+            return False
+        return bool(re.search(r"\b(not listed in(?: the)? verified records|not found in)\b", ctx))
+    return True
+
+
 def _acceptable(text: str, result: AnalysisResult) -> bool:
     if not text or _FORBIDDEN.search(text):
         return False
     lowered = text.lower()
-    if not all(a.name.lower() in lowered for a in result.your_allergens):
-        return False
-    # Ensure canonical outcome labels are preserved and never contradicted by AI wording
-    if result.your_allergens and not all(a.outcome_label.lower() in lowered for a in result.your_allergens):
-        return False
+    clauses = [c.strip() for c in re.split(r"(?<=[.!?;])\s+|\n+", lowered) if c.strip()]
+    for a in result.your_allergens:
+        name_re = re.compile(rf"\b{re.escape(a.name.lower())}\b")
+        if not name_re.search(lowered):
+            return False
+        matching = [c for c in clauses if name_re.search(c)]
+        if not matching or not _clause_matches_outcome(" ".join(matching), a.outcome):
+            return False
     has_not_listed = any(a.outcome == Outcome.NOT_LISTED_IN_VERIFIED_RECORDS for a in result.your_allergens)
-    if not has_not_listed and "not listed in verified records" in lowered:
+    if not has_not_listed and re.search(r"\bnot listed in(?: the)? verified records\b", lowered):
         return False
     return True
 

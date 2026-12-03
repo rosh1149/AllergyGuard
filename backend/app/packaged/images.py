@@ -40,6 +40,7 @@ class LoadedImage:
     glare_ratio: float = 0.0
     is_duplicate: bool = False
     duplicate_of_index: int | None = None
+    near_duplicate_of_index: int | None = None
     quality_status: str = "good"
 
 
@@ -120,7 +121,7 @@ def load_image(data: bytes, max_bytes: int, index: int = 0) -> LoadedImage:
         issues.append("The image is very dark.")
     elif contrast < MIN_CONTRAST:
         issues.append("The image has very low contrast (overexposed or washed out).")
-    if glare_ratio > 0.60 and brightness > 235 and sharpness < BLUR_THRESHOLD:
+    if glare_ratio > 0.85 and brightness > 245 and sharpness < BLUR_THRESHOLD:
         issues.append("Bright glare or reflection may hide part of the label.")
     quality_status = "poor" if len(issues) >= 2 or sharpness < (BLUR_THRESHOLD * 0.5) else ("fair" if issues else "good")
     phash = _compute_dhash(gray)
@@ -168,7 +169,10 @@ def deduplicate_loaded_images(images: list[LoadedImage]) -> tuple[list[LoadedIma
         if near_dup_of is not None:
             img.is_duplicate = True
             img.duplicate_of_index = near_dup_of
-            notes.append(f"Photo {i + 1} is a near-duplicate of photo {near_dup_of + 1} and was skipped to avoid duplicate evidence.")
+            img.near_duplicate_of_index = near_dup_of
+            notes.append(
+                f"Photo {i + 1} appears to be a near-duplicate of photo {near_dup_of + 1} and was skipped to avoid duplicate evidence."
+            )
             continue
         if digest:
             seen[digest] = i

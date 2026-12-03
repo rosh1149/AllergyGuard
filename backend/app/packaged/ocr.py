@@ -242,7 +242,7 @@ def extract_structured_fields(text: str, found_heading: bool = False) -> dict[st
 
 _NUTRITION_RE = re.compile(
     r"\b(nutrition\s*(facts|information|values?)|typical\s+values|per\s+100\s*g|energy\s*[:\d]|"
-    r"carbohydrates?|saturated\s+fat|trans\s+fat|sodium|kcal)\b",
+    r"carbohydrates?|saturated\s+fat|total\s+fat|protein|sugars?|sodium|kcal|calories)\b",
     re.I,
 )
 

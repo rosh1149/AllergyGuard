@@ -5,6 +5,7 @@ an in-process fake HTTP transport (the live host isn't reachable from the test e
 """
 
 import io
+import time
 
 import httpx
 import numpy as np
@@ -42,6 +43,7 @@ OFF_PRODUCT = {
     "allergens_tags": ["en:gluten", "en:milk"],
     "traces_tags": ["en:nuts", "en:peanuts"],
     "image_front_url": "https://images.example/front.jpg",
+    "last_modified_t": int(time.time()),
 }
 
 

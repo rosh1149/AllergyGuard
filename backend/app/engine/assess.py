@@ -228,7 +228,7 @@ def _collect(
         for n in p.normalized:
             if not n.counts or n.resolution is None:
                 continue
-            item_kind = "presence" if (p.trusted and n.method != "semantic") else "candidate"
+            item_kind = "presence" if (p.trusted and n.method not in ("fuzzy", "semantic")) else "candidate"
             item, shown = n.text, n.original
             claims = free_from_claims(item)
             claim_codes: set[str] = set()

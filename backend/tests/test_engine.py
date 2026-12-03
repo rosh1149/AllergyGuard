@@ -117,9 +117,10 @@ def test_low_ocr_confidence_cannot_establish_absence(kb):
     assert any("could not be read reliably" in lim for lim in r.limitations)
 
 
-def test_low_ocr_confidence_still_reports_presence(kb):
-    o, _ = outcomes(kb, [label("rice, milk, sugar", confidence=0.4)], {"milk"})
-    assert o == {"milk": P}
+def test_low_ocr_confidence_downgrades_presence_to_unknown(kb):
+    o, r = outcomes(kb, [label("rice, milk, sugar", confidence=0.4)], {"milk"})
+    assert o == {"milk": U}
+    assert any(lim for lim in r.limitations if "could not be read reliably" in lim)
 
 
 def test_incomplete_source_cannot_establish_absence(kb):

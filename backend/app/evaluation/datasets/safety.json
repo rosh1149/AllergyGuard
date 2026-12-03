@@ -865,7 +865,7 @@
     }
    ],
    "expect": {
-    "tree_nuts": "PRESENT"
+    "tree_nuts": "UNKNOWN"
    }
   },
   {
@@ -1035,7 +1035,7 @@
     }
    ],
    "expect": {
-    "peanuts": "PRESENT"
+    "peanuts": "UNKNOWN"
    },
    "note": "misspelling hidden behind 'oil'"
   },
