@@ -3,6 +3,7 @@ every query filters by that restaurant id, and ids from other restaurants return
 
 from typing import Annotated
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -348,7 +349,7 @@ class RecipeAiAssistIn(BaseModel):
 
 
 @router.post("/menu/ai-assist")
-def ai_assist_recipe(data: RecipeAiAssistIn, m: Manager, db: DB) -> dict:
+def ai_assist_recipe(data: RecipeAiAssistIn, m: Editor, db: DB) -> dict:
     """Suggest standardized ingredients & candidate allergens from pasted recipe text.
     Never auto-saves or marks a recipe as verified."""
     from app.core.llm import llm_service
