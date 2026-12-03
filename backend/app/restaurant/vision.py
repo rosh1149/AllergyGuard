@@ -1,4 +1,4 @@
-"""Dish recognition from a photo with Gemini Vision (optional; needs GEMINI_API_KEY)."""
+"""Dish recognition from a photo with OpenRouter Vision (optional; needs OPENROUTER_API_KEY)."""
 
 from __future__ import annotations
 

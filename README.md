@@ -644,17 +644,19 @@ backend/app/
 ```
 
 
-## Optional Gemini AI Features (Free Tier)
+## Optional OpenRouter AI Features
 
 AllergyGuard works completely without an AI key using deterministic rules, templates, and Tesseract OCR.
-To enable optional Gemini AI features (plain-language summaries, OCR assistance, contextual staff questions, recipe draft suggestions, photo recognition, and public recipe search):
+To enable optional OpenRouter AI features (plain-language summaries, OCR assistance, contextual staff questions, recipe draft suggestions, photo recognition, and public recipe search):
 
-1. Create a free API key at Google AI Studio: https://aistudio.google.com/
+1. Create an API key at OpenRouter: https://openrouter.ai/keys
 2. Add to `.env`:
    ```env
-   GEMINI_ENABLED=true
-   GEMINI_API_KEY=your_key_here
-   GEMINI_MODEL=gemini-2.5-flash
-   GEMINI_TIMEOUT_SECONDS=15
+   LLM_PROVIDER=openrouter
+   OPENROUTER_ENABLED=true
+   OPENROUTER_API_KEY=your_key_here
+   OPENROUTER_MODEL=openrouter/free
+   OPENROUTER_VISION_MODEL=
+   OPENROUTER_TIMEOUT_SECONDS=20
    ```
 3. Restart the backend. The API key stays on the server and is never sent to the browser.

@@ -1,6 +1,6 @@
 """Turn a finished AnalysisResult into a readable explanation.
 
-The template is always available. If a Gemini API key is configured, Gemini rewrites the
+The template is always available. If an OpenRouter API key is configured, OpenRouter rewrites the
 explanation from the structured result only; its output is checked and discarded (falling back to
 the template) if it drops one of the user's allergens or makes a safety claim.
 """
@@ -140,7 +140,7 @@ def add_explanation(result: AnalysisResult, use_llm: bool = True) -> AnalysisRes
     needs_conf = any(ing.needs_confirmation for ing in result.ingredients)
     if text:
         result.explanation, result.explanation_source = text, "llm"
-        mode = "gemini_rag"
+        mode = "openrouter_rag"
     else:
         result.explanation, result.explanation_source = template_explanation(result), "template"
         mode = "deterministic_template"

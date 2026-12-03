@@ -359,9 +359,9 @@ def ai_assist_recipe(data: RecipeAiAssistIn, m: Editor, db: DB) -> dict:
     kb_terms = sorted(kb.alias_to_concept.keys())[:120]
     ai_res = llm_service.assist_recipe_draft(data.raw_text, kb_terms)
     if ai_res is not None:
-        return {"source": "gemini", **ai_res.model_dump()}
+        return {"source": "openrouter", **ai_res.model_dump()}
 
-    # Deterministic fallback when Gemini is unavailable
+    # Deterministic fallback when OpenRouter is unavailable
     parsed = normalize_ingredients(kb, data.raw_text)
     items = []
     for n in parsed:

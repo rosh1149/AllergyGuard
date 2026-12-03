@@ -24,6 +24,7 @@ export function PackagedCheckPage() {
   };
 
   const run = async (code: string) => {
+    if (busy) return;
     if (!photos.length && !code.trim() && !productName.trim()) {
       setError(new Error(t("packagedNeedInput")));
       return;
@@ -32,11 +33,21 @@ export function PackagedCheckPage() {
     photos.forEach((p) => fd.append("images", p));
     fd.append("barcode", code.trim());
     fd.append("product_name", productName.trim());
+    const idemKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setBusy(true);
     setError(null);
     setData(null);
     try {
-      setData(await api<PackagedAnalysis>("/analyze/packaged", { method: "POST", body: fd }));
+      setData(
+        await api<PackagedAnalysis>("/analyze/packaged", {
+          method: "POST",
+          body: fd,
+          headers: { "Idempotency-Key": idemKey },
+        }),
+      );
     } catch (err) {
       setError(err);
     } finally {
@@ -63,7 +74,10 @@ export function PackagedCheckPage() {
         />
         <div>
           <strong style={{ display: "block", marginBottom: "0.2rem" }}>{t("photoTipsTitle")}</strong>
-          <small className="muted">{t("photoTipsBody")}</small>
+          <small className="muted" style={{ display: "block" }}>{t("photoTipsBody")}</small>
+          <small className="muted" style={{ display: "block", marginTop: "0.25rem" }}>
+            1-3 photos: Front (brand, product &amp; flavour) · Back (ingredients &amp; allergens) · Side (barcode &amp; net weight).
+          </small>
         </div>
       </div>
 
@@ -93,11 +107,57 @@ export function PackagedCheckPage() {
         </button>
       </form>
 
-      {busy && <Spinner label={t("packagedBusy")} />}
+      {busy && (
+        <div className="card stack-sm">
+          <Spinner label={t("packagedBusy")} />
+          <small className="muted">
+            Validating photos · Scanning barcodes &amp; reading label text · Checking product records &amp; identity · Preparing allergen check
+          </small>
+        </div>
+      )}
       <ErrorAlert error={error} />
 
       {data && (
         <div className="stack">
+          {data.targeted_requests && data.targeted_requests.length > 0 && (
+            <div
+              className="card stack-sm"
+              role="status"
+              style={{
+                borderLeft: `4px solid ${data.alert_level === "BLOCKED" ? "var(--ag-danger)" : "var(--ag-warning, #b45309)"}`,
+              }}
+            >
+              <strong>
+                {data.alert_level === "BLOCKED" ? "More information needed before relying on this result" : "Please double-check"}
+              </strong>
+              <ul className="plain" style={{ display: "grid", gap: "0.25rem", margin: 0 }}>
+                {data.targeted_requests.map((req, idx) => (
+                  <li key={idx}>
+                    <small>{req}</small>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {data.images.some((img) => img.issues.length > 0 || img.is_duplicate) && (
+            <div className="card stack-sm">
+              <strong>Photo quality notes</strong>
+              <ul className="plain" style={{ display: "grid", gap: "0.25rem", margin: 0 }}>
+                {data.images.map((img, idx) =>
+                  img.issues.length > 0 || img.is_duplicate ? (
+                    <li key={idx}>
+                      <small className="muted">
+                        Photo {idx + 1}:{" "}
+                        {img.is_duplicate ? "Duplicate image skipped. " : ""}
+                        {img.issues.join(" ")}
+                      </small>
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            </div>
+          )}
           {data.product && (
             <div className="card">
               <div className="spread">

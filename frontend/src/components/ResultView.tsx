@@ -475,7 +475,7 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
         {result.explanation_grounding && result.explanation_grounding.mode && (
           <div style={{ marginTop: "0.5rem" }}>
             <small className="muted">
-              Grounding: {result.explanation_grounding.mode === "gemini_rag" ? "Gemini AI (using verified records)" : "Built-in template"}
+              Grounding: {result.explanation_grounding.mode === "openrouter_rag" ? "OpenRouter AI (using verified records)" : "Built-in template"}
               {typeof result.explanation_grounding.evidence_items === "number" && ` · ${result.explanation_grounding.evidence_items} evidence items`}
               {typeof result.explanation_grounding.foodon_concepts === "number" && result.explanation_grounding.foodon_concepts > 0 && ` · ${result.explanation_grounding.foodon_concepts} FoodOn concepts`}
             </small>

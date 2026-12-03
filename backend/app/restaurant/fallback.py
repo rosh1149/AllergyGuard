@@ -27,7 +27,7 @@ class RecipeCandidates(BaseModel):
 
 
 def public_recipe_candidates(dish: str, context: str) -> RecipeCandidates | None:
-    """Search public recipe pages for a dish (needs GEMINI_API_KEY). Returns None if unavailable."""
+    """Search public recipe pages for a dish (needs OPENROUTER_API_KEY). Returns None if unavailable."""
     out = llm_service.discover_public_recipe(dish, context)
     if out is None:
         return None
@@ -84,7 +84,7 @@ def staff_questions(result: AnalysisResult, dish: str, registered: bool) -> list
         qs.append("Do you have an allergen menu or ingredient list for this dish that I can see?")
     qs.append("Can you tell the kitchen about my allergies when the order is placed?")
 
-    # Optional Gemini contextual enrichment (never replaces deterministic questions or invents ingredients)
+    # Optional OpenRouter contextual enrichment (never replaces deterministic questions or invents ingredients)
     ctx_payload = json.dumps(
         {
             "registered": registered,

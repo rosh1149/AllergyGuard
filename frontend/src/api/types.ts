@@ -271,6 +271,9 @@ export interface PackagedAnalysis {
     heading_found: boolean;
     ingredients_text: string;
     confidence: number;
+    contains_declarations?: string[];
+    may_contain_declarations?: string[];
+    source_image_ids?: string[];
     ai_interpretation?: {
       suggested_statement: string;
       suggestions: {
@@ -283,10 +286,28 @@ export interface PackagedAnalysis {
       unverified_note: string;
     } | null;
   };
-  images: { width: number; height: number; sharpness: number; brightness: number; issues: string[] }[];
+  images: {
+    width: number;
+    height: number;
+    sharpness: number;
+    brightness: number;
+    issues: string[];
+    image_id?: string;
+    contrast?: number;
+    glare_ratio?: number;
+    quality_status?: string;
+    is_duplicate?: boolean;
+  }[];
   steps: Step[];
   product_candidates?: { barcode: string; name: string; similarity: number }[];
   needs_confirmation?: boolean;
+  analysis_id?: string;
+  processing_state?: string;
+  identity_state?: "CONFIRMED" | "PROBABLE" | "AMBIGUOUS" | "UNIDENTIFIED";
+  alert_level?: "SUCCESS" | "NEEDS_ATTENTION" | "BLOCKED";
+  targeted_requests?: string[];
+  vision_triggered?: boolean;
+  vision_reason?: string;
 }
 
 export interface DishCandidate {

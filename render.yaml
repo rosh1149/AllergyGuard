@@ -28,14 +28,18 @@ services:
         value: "false"
       - key: CORS_ORIGINS
         value: "https://allergyguard.vercel.app"
-      - key: GEMINI_ENABLED
+      - key: LLM_PROVIDER
+        value: openrouter
+      - key: OPENROUTER_ENABLED
         value: "true"
-      - key: GEMINI_API_KEY
+      - key: OPENROUTER_API_KEY
         sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash
-      - key: GEMINI_TIMEOUT_SECONDS
-        value: "15"
+      - key: OPENROUTER_MODEL
+        value: openrouter/free
+      - key: OPENROUTER_VISION_MODEL
+        value: ""
+      - key: OPENROUTER_TIMEOUT_SECONDS
+        value: "20"
       - key: WEB_SEARCH_PROVIDER
         value: ""
       - key: WEB_SEARCH_API_KEY

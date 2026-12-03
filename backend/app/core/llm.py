@@ -1,22 +1,25 @@
-"""Centralized Google Gemini Developer API (free-tier) service.
+"""Centralized OpenRouter API (OpenAI-compatible Chat Completions) service.
 
 Safety invariants:
-- Server-side API key only; never exposed to the frontend.
+- Server-side API key only; never exposed to the frontend or logged.
 - Never overrides deterministic allergen outcomes, SOURCE_POLICY, or confidence.
 - Every structured response is validated with Pydantic before returning.
-- Returns None on missing key, disabled flag, rate limit, timeout, or invalid JSON,
+- Returns None on missing key, disabled flag, rate limit, timeout, HTTP error, or invalid JSON,
   allowing every caller to fall back cleanly to deterministic behaviour.
 """
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import re
 import threading
 import time
 from collections import deque
-from typing import TypeVar
+from typing import Any, TypeVar
 
+import httpx
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
@@ -31,6 +34,8 @@ _SAFETY_FORBIDDEN = re.compile(
     r"|\bsafe\s+(to|for)\s+(eat|consume|you)\b|\ballergen[\s-]free\b|\bno\s+risk\b|(?<!not a )(?<!no )\bguarantee",
     re.I,
 )
+
+_NON_RETRYABLE_STATUSES = {401, 403, 404, 408, 413, 429}
 
 
 # ---------- Structured Output Schemas ----------
@@ -96,8 +101,42 @@ class PublicRecipeOut(BaseModel):
     sources: list[PublicRecipeSourceOut] = Field(default_factory=list)
 
 
-class GeminiService:
-    """Centralized, rate-limited Gemini Developer API client."""
+def _extract_json_block(raw: str) -> str:
+    """Extract a JSON object from markdown code fences or surrounding prose."""
+    text = raw.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.S | re.I)
+    if fence:
+        return fence.group(1).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        return text[start : end + 1]
+    return text
+
+
+def _extract_message_text(data: dict[str, Any]) -> str:
+    """Safely extract text content from an OpenAI-compatible chat completion response."""
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return ""
+    msg = choices[0].get("message") if isinstance(choices[0], dict) else None
+    if not isinstance(msg, dict):
+        return ""
+    content = msg.get("content")
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = [
+            item.get("text", "")
+            for item in content
+            if isinstance(item, dict) and item.get("type") == "text"
+        ]
+        return "\n".join(p for p in parts if p).strip()
+    return ""
+
+
+class OpenRouterService:
+    """Centralized, rate-limited OpenRouter Chat Completions client."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -105,13 +144,21 @@ class GeminiService:
 
     def is_available(self) -> bool:
         s = get_settings()
-        return bool(s.gemini_enabled and s.gemini_api_key.strip())
+        return bool(
+            s.llm_provider.strip().lower() == "openrouter"
+            and s.openrouter_enabled
+            and s.openrouter_api_key.strip()
+        )
 
     def model_name(self) -> str:
-        return get_settings().gemini_model or "gemini-2.5-flash"
+        return get_settings().openrouter_model.strip() or "openrouter/free"
+
+    def vision_model_name(self) -> str:
+        s = get_settings()
+        return s.openrouter_vision_model.strip() or self.model_name()
 
     def _allow_request(self) -> bool:
-        limit = max(1, get_settings().gemini_rate_limit_per_minute)
+        limit = max(1, get_settings().openrouter_rate_limit_per_minute)
         now = time.monotonic()
         with self._lock:
             while self._timestamps and now - self._timestamps[0] > 60.0:
@@ -121,122 +168,163 @@ class GeminiService:
             self._timestamps.append(now)
             return True
 
-    def _client(self):
-        if not self.is_available():
-            return None
-        try:
-            from google import genai
-        except ImportError:
-            log.warning("google-genai package is not installed; falling back to deterministic mode.")
-            return None
+    def _headers(self) -> dict[str, str]:
         s = get_settings()
-        return genai.Client(api_key=s.gemini_api_key.strip())
+        headers = {
+            "Authorization": f"Bearer {s.openrouter_api_key.strip()}",
+            "Content-Type": "application/json",
+            "X-Title": s.openrouter_app_name.strip() or "AllergyGuard",
+        }
+        if s.openrouter_site_url.strip():
+            headers["HTTP-Referer"] = s.openrouter_site_url.strip()
+        return headers
+
+    def _endpoint(self) -> str:
+        base = get_settings().openrouter_base_url.strip().rstrip("/") or "https://openrouter.ai/api/v1"
+        return f"{base}/chat/completions"
+
+    def _http_client(self, timeout: float) -> httpx.Client:
+        return httpx.Client(timeout=timeout)
+
+    def _post_chat_completions(
+        self,
+        *,
+        messages: list[dict[str, Any]],
+        model: str,
+        temperature: float,
+        timeout: float | None = None,
+        json_mode: bool = False,
+    ) -> str | None:
+        if not self.is_available() or not self._allow_request():
+            return None
+
+        s = get_settings()
+        t_out = timeout or s.openrouter_timeout_seconds
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": 1500,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+
+        for attempt in range(2):
+            try:
+                with self._http_client(t_out) as client:
+                    resp = client.post(
+                        self._endpoint(),
+                        headers=self._headers(),
+                        json=payload,
+                    )
+            except httpx.TimeoutException:
+                log.warning("OpenRouter request timed out (attempt %d).", attempt + 1)
+                return None
+            except httpx.HTTPError as exc:
+                log.warning("OpenRouter network error (attempt %d): %s", attempt + 1, type(exc).__name__)
+                if attempt == 0:
+                    time.sleep(0.3)
+                    continue
+                return None
+
+            status = resp.status_code
+            if status in _NON_RETRYABLE_STATUSES:
+                log.warning("OpenRouter returned HTTP %d; falling back immediately.", status)
+                return None
+
+            # Some free or open-weight models reject response_format={"type": "json_object"} with 400/422
+            if status in (400, 422) and "response_format" in payload and attempt == 0:
+                payload.pop("response_format", None)
+                continue
+
+            if status >= 500:
+                log.warning("OpenRouter server error HTTP %d (attempt %d).", status, attempt + 1)
+                if attempt == 0:
+                    time.sleep(0.3)
+                    continue
+                return None
+
+            if status >= 400:
+                log.warning("OpenRouter client error HTTP %d.", status)
+                return None
+
+            try:
+                data = resp.json()
+            except ValueError:
+                log.warning("OpenRouter returned invalid JSON payload.")
+                return None
+
+            text = _extract_message_text(data)
+            return text or None
+
+        return None
 
     def _generate_text(
         self,
         *,
         system_instruction: str,
-        contents: list | str,
+        user_content: str | list[dict[str, Any]],
+        model: str | None = None,
         timeout: float | None = None,
-        use_search: bool = False,
-    ) -> tuple[str | None, list[tuple[str, str]]]:
-        client = self._client()
-        if client is None or not self._allow_request():
-            return None, []
-        from google.genai import types
-
-        s = get_settings()
-        t_out = timeout or s.gemini_timeout_seconds
-        tools = [types.Tool(google_search=types.GoogleSearch())] if use_search else None
-        config = types.GenerateContentConfig(
-            system_instruction=system_instruction,
+    ) -> str | None:
+        return self._post_chat_completions(
+            messages=[
+                {"role": "system", "content": system_instruction},
+                {"role": "user", "content": user_content},
+            ],
+            model=model or self.model_name(),
             temperature=0.2,
-            max_output_tokens=1500,
-            http_options=types.HttpOptions(timeout=int(t_out * 1000)),
-            tools=tools,
+            timeout=timeout,
+            json_mode=False,
         )
-        for attempt in range(2):
-            try:
-                resp = client.models.generate_content(
-                    model=self.model_name(),
-                    contents=contents,
-                    config=config,
-                )
-                text = (resp.text or "").strip()
-                urls: list[tuple[str, str]] = []
-                if use_search and getattr(resp, "candidates", None):
-                    meta = getattr(resp.candidates[0], "grounding_metadata", None)
-                    for ch in getattr(meta, "grounding_chunks", None) or []:
-                        web = getattr(ch, "web", None)
-                        if web and getattr(web, "uri", None):
-                            urls.append((getattr(web, "title", "") or web.uri, web.uri))
-                return text or None, urls
-            except Exception as exc:
-                msg = str(exc).lower()
-                if "429" in msg or "quota" in msg or "resource_exhausted" in msg:
-                    log.warning("Gemini rate limit/quota hit; falling back immediately.")
-                    return None, []
-                log.warning("Gemini call failed (attempt %d): %s", attempt + 1, type(exc).__name__)
-                if attempt == 0:
-                    time.sleep(0.3)
-        return None, []
 
     def _generate_structured(
         self,
         *,
         system_instruction: str,
-        contents: list | str,
+        user_content: str | list[dict[str, Any]],
         schema: type[T],
+        model: str | None = None,
         timeout: float | None = None,
     ) -> T | None:
-        client = self._client()
-        if client is None or not self._allow_request():
-            return None
-        from google.genai import types
-
-        s = get_settings()
-        t_out = timeout or s.gemini_timeout_seconds
-        config = types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            temperature=0.1,
-            max_output_tokens=1500,
-            response_mime_type="application/json",
-            response_schema=schema,
-            http_options=types.HttpOptions(timeout=int(t_out * 1000)),
+        schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=True)
+        full_system = (
+            f"{system_instruction}\n\n"
+            f"Respond with ONLY valid JSON matching this JSON schema (no markdown or extra prose):\n{schema_json}"
         )
-        for attempt in range(2):
+        raw = self._post_chat_completions(
+            messages=[
+                {"role": "system", "content": full_system},
+                {"role": "user", "content": user_content},
+            ],
+            model=model or self.model_name(),
+            temperature=0.1,
+            timeout=timeout,
+            json_mode=True,
+        )
+        if not raw:
+            return None
+        try:
+            return schema.model_validate_json(raw)
+        except Exception:
+            extracted = _extract_json_block(raw)
             try:
-                resp = client.models.generate_content(
-                    model=self.model_name(),
-                    contents=contents,
-                    config=config,
-                )
-                raw = (resp.text or "").strip()
-                if not raw:
-                    return None
-                return schema.model_validate_json(raw)
+                return schema.model_validate_json(extracted)
             except Exception as exc:
-                msg = str(exc).lower()
-                if "429" in msg or "quota" in msg or "resource_exhausted" in msg:
-                    log.warning("Gemini rate limit/quota hit; falling back immediately.")
-                    return None
-                log.warning("Gemini structured call failed (attempt %d): %s", attempt + 1, type(exc).__name__)
-                if attempt == 0:
-                    time.sleep(0.3)
-        return None
+                log.warning("OpenRouter structured output validation failed: %s", type(exc).__name__)
+                return None
 
     # ---------- 7 Domain Methods ----------
 
     def generate_explanation(self, payload_json: str, system_prompt: str) -> str | None:
-        limit = get_settings().gemini_max_input_chars
-        text, _ = self._generate_text(
+        limit = get_settings().openrouter_max_input_chars
+        return self._generate_text(
             system_instruction=system_prompt,
-            contents=payload_json[:limit],
+            user_content=payload_json[:limit],
         )
-        return text
 
     def interpret_ocr_ingredients(self, ocr_text: str) -> OcrInterpretation | None:
-        clean_in = (ocr_text or "").strip()[: get_settings().gemini_max_input_chars]
+        clean_in = (ocr_text or "").strip()[: get_settings().openrouter_max_input_chars]
         if len(clean_in) < 3:
             return None
         sys_prompt = (
@@ -246,7 +334,7 @@ class GeminiService:
         )
         return self._generate_structured(
             system_instruction=sys_prompt,
-            contents=f"OCR text:\n{clean_in}",
+            user_content=f"OCR text:\n{clean_in}",
             schema=OcrInterpretation,
         )
 
@@ -256,9 +344,10 @@ class GeminiService:
             "restaurant staff about this dish. Use ONLY facts in the JSON context. Never invent ingredients, "
             "never answer on behalf of the restaurant, and never claim the dish is safe."
         )
+        limit = get_settings().openrouter_max_input_chars
         out = self._generate_structured(
             system_instruction=sys_prompt,
-            contents=f"Dish: {dish}\nContext:\n{context_json[:get_settings().gemini_max_input_chars]}",
+            user_content=f"Dish: {dish}\nContext:\n{context_json[:limit]}",
             schema=StaffQuestionsOut,
         )
         if not out or not out.questions:
@@ -267,7 +356,7 @@ class GeminiService:
         return safe_qs[:6] or None
 
     def assist_recipe_draft(self, raw_text: str, kb_terms: list[str]) -> RecipeDraftAssist | None:
-        clean_in = (raw_text or "").strip()[: get_settings().gemini_max_input_chars]
+        clean_in = (raw_text or "").strip()[: get_settings().openrouter_max_input_chars]
         if len(clean_in) < 2:
             return None
         vocab = ", ".join(kb_terms[:120])
@@ -278,28 +367,35 @@ class GeminiService:
         )
         return self._generate_structured(
             system_instruction=sys_prompt,
-            contents=f"Recipe text:\n{clean_in}\n\nKnown terms reference:\n{vocab}",
+            user_content=f"Recipe text:\n{clean_in}\n\nKnown terms reference:\n{vocab}",
             schema=RecipeDraftAssist,
         )
+
+    def _vision_content(self, prompt: str, images: list[Any]) -> list[dict[str, Any]]:
+        content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+        for img in images[:3]:
+            b64 = base64.b64encode(to_jpeg_bytes(img)).decode("ascii")
+            content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{b64}"},
+                }
+            )
+        return content
 
     def identify_product(self, images) -> ProductGuessOut | None:
         if not images or not self.is_available():
             return None
-        from google.genai import types
-
-        parts = [
-            types.Part.from_bytes(data=to_jpeg_bytes(img), mime_type="image/jpeg")
-            for img in images[:3]
-        ]
-        parts.append(
+        prompt = (
             "Identify the packaged food product in these photos for a database lookup. "
             "Report only printed brand, product_name, variant, size, and barcode_digits if clearly visible. "
             "Do not list ingredients or allergens."
         )
         out = self._generate_structured(
             system_instruction="Extract visible packaged product identity only.",
-            contents=parts,
+            user_content=self._vision_content(prompt, images),
             schema=ProductGuessOut,
+            model=self.vision_model_name(),
             timeout=30.0,
         )
         if out:
@@ -309,22 +405,17 @@ class GeminiService:
     def identify_restaurant_dish(self, images, menu_names: list[str]) -> DishGuessOut | None:
         if not images or not self.is_available():
             return None
-        from google.genai import types
-
         menu = "\n".join(f"- {n}" for n in menu_names[:60]) if menu_names else "(no menu available)"
-        parts = [
-            types.Part.from_bytes(data=to_jpeg_bytes(img), mime_type="image/jpeg")
-            for img in images[:3]
-        ]
-        parts.append(
+        prompt = (
             f"Identify the prepared dish in the photo.\nRestaurant menu:\n{menu}\n"
             "If one menu item clearly matches, copy its exact name into menu_choice; otherwise leave menu_choice empty. "
             "Do not list ingredients."
         )
         out = self._generate_structured(
             system_instruction="Identify dish appearance against menu only.",
-            contents=parts,
+            user_content=self._vision_content(prompt, images),
             schema=DishGuessOut,
+            model=self.vision_model_name(),
             timeout=30.0,
         )
         if out:
@@ -335,24 +426,45 @@ class GeminiService:
         clean_dish = (dish or "").strip()
         if not clean_dish or not self.is_available():
             return None
+
+        urls: list[tuple[str, str]] = []
+        try:
+            from app.sources.web import search_provider
+
+            provider = search_provider()
+            if provider is not None:
+                query = f"{clean_dish} {context} recipe ingredients".strip()
+                with self._http_client(get_settings().web_timeout_seconds) as client:
+                    urls = provider.search(client, query)[:5]
+        except Exception as exc:
+            log.warning("Optional web search for public recipe failed: %s", type(exc).__name__)
+            urls = []
+
+        search_summary = ""
+        if urls:
+            search_summary = "\nSearch results:\n" + "\n".join(f"- {title}: {url}" for url, title in urls)
+
         prompt = (
             f"Find 2-3 typical public recipes for '{clean_dish}'"
             + (f" ({context})" if context else "")
             + ". List common ingredients (including sauces, cooking fats, stocks, garnishes) as a plain comma-separated list. "
             "These are general public examples only, never a restaurant's own recipe."
+            + search_summary
         )
-        text, urls = self._generate_text(
-            system_instruction="Return common recipe ingredients factually from search results.",
-            contents=prompt,
-            use_search=True,
+        text = self._generate_text(
+            system_instruction="Return common recipe ingredients as a concise comma-separated list.",
+            user_content=prompt,
             timeout=25.0,
         )
         if not text:
             return None
-        # Parse comma/newline-separated ingredient candidates safely
         raw_items = [x.strip(" -•*\t.") for x in re.split(r"[,;\n]+", text) if x.strip()]
-        sources = [PublicRecipeSourceOut(title=t[:120], url=u) for t, u in urls if u.startswith(("http://", "https://"))][:5]
+        sources = [
+            PublicRecipeSourceOut(title=title[:120], url=url)
+            for url, title in urls
+            if url.startswith(("http://", "https://"))
+        ][:5]
         return PublicRecipeOut(dish=clean_dish, ingredients=raw_items[:60], sources=sources)
 
 
-llm_service = GeminiService()
+llm_service = OpenRouterService()

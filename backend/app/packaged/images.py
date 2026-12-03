@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 from dataclasses import dataclass, field
 
@@ -15,6 +16,7 @@ MIN_SIDE = 300
 BLUR_THRESHOLD = 60.0  # variance of the edge image; lower = blurrier
 DARK_THRESHOLD = 70  # 99th-percentile brightness below this = too dark
 MIN_CONTRAST = 80  # spread between 1st and 99th percentile brightness
+GLARE_RATIO_THRESHOLD = 0.22  # fraction of near-saturated pixels (> 248)
 
 
 class ImageError(ValueError):
@@ -30,6 +32,14 @@ class LoadedImage:
     sharpness: float
     brightness: float
     issues: list[str] = field(default_factory=list)
+    image_id: str = ""
+    sha256: str = ""
+    index: int = 0
+    contrast: float = 0.0
+    glare_ratio: float = 0.0
+    is_duplicate: bool = False
+    duplicate_of_index: int | None = None
+    quality_status: str = "good"
 
 
 def _percentiles(gray: Image.Image, *pcts: int) -> list[int]:
@@ -46,11 +56,12 @@ def _percentiles(gray: Image.Image, *pcts: int) -> list[int]:
     return out
 
 
-def load_image(data: bytes, max_bytes: int) -> LoadedImage:
+def load_image(data: bytes, max_bytes: int, index: int = 0) -> LoadedImage:
     if not data:
         raise ImageError("The uploaded file is empty.")
     if len(data) > max_bytes:
         raise ImageError(f"The image is larger than {max_bytes // (1024 * 1024)} MB.")
+    sha256 = hashlib.sha256(data).hexdigest()
     try:
         img = Image.open(io.BytesIO(data))
         img.verify()
@@ -73,6 +84,10 @@ def load_image(data: bytes, max_bytes: int) -> LoadedImage:
     sharpness = ImageStat.Stat(edges).var[0]
     brightness = ImageStat.Stat(sample).mean[0]
     dark_end, light_end = _percentiles(sample, 1, 99)
+    contrast = float(light_end - dark_end)
+    hist = sample.histogram()
+    total_px = max(1, sum(hist))
+    glare_ratio = sum(hist[249:]) / total_px
 
     issues = []
     if min(img.size) < MIN_SIDE:
@@ -81,9 +96,48 @@ def load_image(data: bytes, max_bytes: int) -> LoadedImage:
         issues.append("The image looks blurry.")
     if light_end < DARK_THRESHOLD:
         issues.append("The image is very dark.")
-    elif light_end - dark_end < MIN_CONTRAST:
+    elif contrast < MIN_CONTRAST:
         issues.append("The image has very low contrast (overexposed or washed out).")
-    return LoadedImage(img, fmt, img.width, img.height, round(sharpness, 1), round(brightness, 1), issues)
+    if glare_ratio > GLARE_RATIO_THRESHOLD and contrast >= MIN_CONTRAST:
+        issues.append("Bright glare or reflection may hide part of the label.")
+    quality_status = "poor" if len(issues) >= 2 or sharpness < (BLUR_THRESHOLD * 0.5) else ("fair" if issues else "good")
+    return LoadedImage(
+        img,
+        fmt,
+        img.width,
+        img.height,
+        round(sharpness, 1),
+        round(brightness, 1),
+        issues,
+        image_id=f"img_{index}_{sha256[:12]}",
+        sha256=sha256,
+        index=index,
+        contrast=round(contrast, 1),
+        glare_ratio=round(glare_ratio, 3),
+        quality_status=quality_status,
+    )
+
+
+def deduplicate_loaded_images(images: list[LoadedImage]) -> tuple[list[LoadedImage], list[str]]:
+    """Mark duplicate images (by SHA-256) so they are not reprocessed or double-counted."""
+    seen: dict[str, int] = {}
+    unique: list[LoadedImage] = []
+    notes: list[str] = []
+    for i, img in enumerate(images):
+        if not img.image_id:
+            img.image_id = f"img_{i}"
+        img.index = i
+        digest = img.sha256
+        if digest and digest in seen:
+            first = seen[digest]
+            img.is_duplicate = True
+            img.duplicate_of_index = first
+            notes.append(f"Photo {i + 1} is identical to photo {first + 1} and was skipped to avoid duplicate evidence.")
+            continue
+        if digest:
+            seen[digest] = i
+        unique.append(img)
+    return unique, notes
 
 
 def estimate_skew(gray: Image.Image, max_angle: float = 8.0, step: float = 0.5) -> float:

@@ -128,3 +128,223 @@ def extract_ingredient_section(text: str) -> IngredientSection | None:
     if len(body) < 3:
         return None
     return IngredientSection(body, found_heading=True, ocr_artifacts_cleaned=notes)
+
+
+_NET_QTY_RE = re.compile(
+    r"\b(?:net\s*(?:wt\.?|weight|qty\.?|quantity|vol\.?)?[:\s]*)?(\d+(?:\.\d+)?\s*(?:kg|g|gm|mg|ml|l|oz|lb))\b",
+    re.I,
+)
+_CONTAINS_RE = re.compile(
+    r"\bcontains\s*[:\-]?\s*([^\n.;]+(?:\([^\)]*\))?)",
+    re.I,
+)
+_MAY_CONTAIN_RE = re.compile(
+    r"\b(?:may\s+contain(?:\s+traces\s+of)?|processed\s+in\s+a\s+facility\s+that\s+(?:also\s+)?(?:handles|processes)|"
+    r"made\s+on\s+shared\s+equipment\s+with)\s*[:\-]?\s*([^\n.;]+)",
+    re.I,
+)
+_MANUFACTURER_RE = re.compile(
+    r"\b(?:manufactured|produced|packed|marketed|distributed)\s+by\s*[:\-]?\s*([^\n.;]{3,120})",
+    re.I,
+)
+
+
+@dataclass(frozen=True)
+class OcrObservation:
+    image_id: str
+    image_index: int
+    raw_text: str
+    confidence: float
+    available: bool = True
+    error: str | None = None
+    brand: str = ""
+    product_name: str = ""
+    variant: str = ""
+    net_quantity: str = ""
+    ingredients_text: str = ""
+    contains_text: str = ""
+    may_contain_text: str = ""
+    manufacturer: str = ""
+    found_heading: bool = False
+    cropped_or_incomplete: bool = False
+    psm_used: int = 6
+
+
+@dataclass(frozen=True)
+class MergedOcrEvidence:
+    observations: tuple[OcrObservation, ...] = ()
+    ocr_available: bool = True
+    combined_ingredients_text: str = ""
+    contains_declarations: tuple[tuple[str, str], ...] = ()  # (image_id, text)
+    may_contain_declarations: tuple[tuple[str, str], ...] = ()  # (image_id, text)
+    source_image_ids: tuple[str, ...] = ()
+    brands: tuple[str, ...] = ()
+    product_names: tuple[str, ...] = ()
+    variants: tuple[str, ...] = ()
+    net_quantities: tuple[str, ...] = ()
+    manufacturers: tuple[str, ...] = ()
+    conflicts: tuple[str, ...] = ()
+    primary_index: int | None = None
+    primary_confidence: float = 0.0
+    found_heading: bool = False
+    cropped_or_incomplete: bool = False
+
+
+def extract_structured_fields(text: str, found_heading: bool = False) -> dict[str, str | bool]:
+    """Extract brand/product hints, net quantity, Contains, May contain, and manufacturer."""
+    raw = (text or "").strip()
+    if not raw:
+        return {
+            "brand": "",
+            "product_name": "",
+            "variant": "",
+            "net_quantity": "",
+            "contains_text": "",
+            "may_contain_text": "",
+            "manufacturer": "",
+            "cropped_or_incomplete": True,
+        }
+
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    # Heuristic: top non-ingredient lines often hold brand / product name / variant
+    top_lines = [ln for ln in lines[:4] if not _START.search(ln) and len(ln) >= 2]
+    brand = top_lines[0][:80] if len(top_lines) >= 2 else ""
+    product_name = top_lines[1][:120] if len(top_lines) >= 2 else (top_lines[0][:120] if top_lines else "")
+    variant = ""
+    for ln in top_lines[:3]:
+        m_var = re.search(r"\b(masala|classic|dark|milk|roasted|salted|unsalted|spicy|chocolate|vanilla|strawberry|mint|cheese)\b", ln, re.I)
+        if m_var:
+            variant = m_var.group(1).lower()
+            break
+
+    qty_m = _NET_QTY_RE.search(raw)
+    net_quantity = qty_m.group(1).strip() if qty_m else ""
+
+    contains_parts = [m.group(1).strip(" .;") for m in _CONTAINS_RE.finditer(raw) if m.group(1).strip()]
+    may_contain_parts = [m.group(1).strip(" .;") for m in _MAY_CONTAIN_RE.finditer(raw) if m.group(1).strip()]
+    mfr_m = _MANUFACTURER_RE.search(raw)
+    manufacturer = mfr_m.group(1).strip(" .;") if mfr_m else ""
+
+    cropped = (not found_heading) or raw.endswith((",", "-", "("))
+    return {
+        "brand": brand,
+        "product_name": product_name,
+        "variant": variant,
+        "net_quantity": net_quantity,
+        "contains_text": "; ".join(dict.fromkeys(contains_parts)),
+        "may_contain_text": "; ".join(dict.fromkeys(may_contain_parts)),
+        "manufacturer": manufacturer,
+        "cropped_or_incomplete": cropped,
+    }
+
+
+def run_ocr_with_provenance(
+    img: Image.Image,
+    image_id: str = "",
+    image_index: int = 0,
+) -> OcrObservation:
+    """Run Tesseract OCR and extract structured sections while preserving full provenance."""
+    res = run_ocr(img)
+    if not res.available:
+        return OcrObservation(
+            image_id=image_id,
+            image_index=image_index,
+            raw_text="",
+            confidence=0.0,
+            available=False,
+            error="OCR engine unavailable",
+            cropped_or_incomplete=True,
+        )
+    section = extract_ingredient_section(res.text) if res.text else None
+    found_heading = bool(section and section.found_heading)
+    fields = extract_structured_fields(res.text, found_heading=found_heading)
+    return OcrObservation(
+        image_id=image_id,
+        image_index=image_index,
+        raw_text=res.text,
+        confidence=res.confidence,
+        available=True,
+        brand=str(fields["brand"]),
+        product_name=str(fields["product_name"]),
+        variant=str(fields["variant"]),
+        net_quantity=str(fields["net_quantity"]),
+        ingredients_text=section.ingredients_text if section else "",
+        contains_text=str(fields["contains_text"]),
+        may_contain_text=str(fields["may_contain_text"]),
+        manufacturer=str(fields["manufacturer"]),
+        found_heading=found_heading,
+        cropped_or_incomplete=bool(fields["cropped_or_incomplete"]),
+    )
+
+
+def merge_ocr_observations(observations: list[OcrObservation]) -> MergedOcrEvidence:
+    """Merge multi-image OCR observations without discarding provenance or separating Contains/May contain."""
+    if not observations:
+        return MergedOcrEvidence(observations=(), ocr_available=True)
+
+    available = any(o.available for o in observations)
+    with_ing = [o for o in observations if o.ingredients_text.strip()]
+    ordered_ing = sorted(
+        with_ing,
+        key=lambda o: (o.found_heading, o.confidence, len(o.ingredients_text)),
+        reverse=True,
+    )
+
+    seen_phrases: set[str] = set()
+    merged_chunks: list[str] = []
+    source_ids: list[str] = []
+    for obs in ordered_ing:
+        source_ids.append(obs.image_id)
+        for part in re.split(r"\s*,\s*", obs.ingredients_text):
+            norm = re.sub(r"\s+", " ", part.strip().lower())
+            if norm and norm not in seen_phrases:
+                seen_phrases.add(norm)
+                merged_chunks.append(part.strip())
+
+    contains_decls = tuple((o.image_id, o.contains_text) for o in observations if o.contains_text.strip())
+    may_contain_decls = tuple((o.image_id, o.may_contain_text) for o in observations if o.may_contain_text.strip())
+
+    brands = tuple(dict.fromkeys(o.brand for o in observations if o.brand.strip()))
+    product_names = tuple(dict.fromkeys(o.product_name for o in observations if o.product_name.strip()))
+    variants = tuple(dict.fromkeys(o.variant for o in observations if o.variant.strip()))
+    net_quantities = tuple(dict.fromkeys(o.net_quantity for o in observations if o.net_quantity.strip()))
+    manufacturers = tuple(dict.fromkeys(o.manufacturer for o in observations if o.manufacturer.strip()))
+
+    conflicts: list[str] = []
+    if len(variants) > 1:
+        conflicts.append(f"Conflicting product variants detected across images: {', '.join(variants)}.")
+
+    # Detect free-from claim vs ingredient/contains contradiction across images
+    all_raw = " ".join(o.raw_text.lower() for o in observations)
+    all_ing = (", ".join(merged_chunks) + " " + " ".join(t for _, t in contains_decls)).lower()
+    free_checks = [
+        ("milk", r"\b(dairy|milk|lactose)[\s\-]free\b", r"\b(milk|whey|casein|butter|cream|cheese|lactose)\b"),
+        ("gluten", r"\bgluten[\s\-]free\b", r"\b(wheat|barley|rye|gluten)\b"),
+        ("peanuts", r"\bpeanut[\s\-]free\b", r"\bpeanuts?\b"),
+        ("tree_nuts", r"\bnut[\s\-]free\b", r"\b(almond|cashew|hazelnut|walnut|pistachio|pecan)\b"),
+    ]
+    for allergen, claim_re, ing_re in free_checks:
+        if re.search(claim_re, all_raw) and re.search(ing_re, all_ing):
+            conflicts.append(
+                f"Conflicting declaration detected for {allergen.replace('_', ' ')}: package text mentions both a free-from claim and {allergen.replace('_', ' ')} ingredients."
+            )
+
+    primary = ordered_ing[0] if ordered_ing else None
+    return MergedOcrEvidence(
+        observations=tuple(observations),
+        ocr_available=available,
+        combined_ingredients_text=", ".join(merged_chunks),
+        contains_declarations=contains_decls,
+        may_contain_declarations=may_contain_decls,
+        source_image_ids=tuple(dict.fromkeys(source_ids)),
+        brands=brands,
+        product_names=product_names,
+        variants=variants,
+        net_quantities=net_quantities,
+        manufacturers=manufacturers,
+        conflicts=tuple(conflicts),
+        primary_index=primary.image_index if primary else None,
+        primary_confidence=primary.confidence if primary else 0.0,
+        found_heading=any(o.found_heading for o in ordered_ing),
+        cropped_or_incomplete=all(o.cropped_or_incomplete for o in ordered_ing) if ordered_ing else True,
+    )

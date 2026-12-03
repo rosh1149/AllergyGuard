@@ -15,13 +15,28 @@ export function PhotoPicker({
 }) {
   const { t } = useI18n();
   const [dragging, setDragging] = useState(false);
+  const [dupNotice, setDupNotice] = useState("");
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
 
   const addFiles = (incoming: File[]) => {
     const valid = incoming.filter((f) => f.type.startsWith("image/"));
-    if (valid.length) {
-      onChange([...files, ...valid].slice(0, max));
+    if (!valid.length) return;
+    const seen = new Set(files.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
+    const fresh: File[] = [];
+    let skippedDup = false;
+    for (const f of valid) {
+      const key = `${f.name}:${f.size}:${f.lastModified}`;
+      if (seen.has(key)) {
+        skippedDup = true;
+        continue;
+      }
+      seen.add(key);
+      fresh.push(f);
+    }
+    setDupNotice(skippedDup ? "Skipped duplicate photo selection." : "");
+    if (fresh.length) {
+      onChange([...files, ...fresh].slice(0, max));
     }
   };
 
@@ -59,7 +74,7 @@ export function PhotoPicker({
             <CameraIcon size={24} />
             <span>{t("addOrDropPhoto")}</span>
             <small className="muted" style={{ fontWeight: 400, fontSize: "0.78rem" }}>
-              {files.length}/{max} · JPG, PNG, WebP
+              {files.length}/{max} · JPG, PNG, WebP (max 10 MB)
             </small>
             <input
               type="file"
@@ -74,6 +89,7 @@ export function PhotoPicker({
           </label>
         )}
       </div>
+      {dupNotice && <small className="muted" style={{ display: "block", marginTop: "0.3rem" }}>{dupNotice}</small>}
       {hint && <small className="field-hint">{hint}</small>}
     </div>
   );

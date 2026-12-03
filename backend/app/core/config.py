@@ -21,13 +21,18 @@ class Settings(BaseSettings):
 
     seed_demo_data: bool = True
 
-    # AI provider: Google Gemini Developer API (free tier). Empty key = deterministic fallbacks.
-    gemini_enabled: bool = True
-    gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_timeout_seconds: float = 15.0
-    gemini_max_input_chars: int = 8000
-    gemini_rate_limit_per_minute: int = 15
+    # AI provider: OpenRouter (OpenAI-compatible Chat Completions API). Empty key = deterministic fallbacks.
+    llm_provider: str = "openrouter"
+    openrouter_enabled: bool = True
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "openrouter/free"
+    openrouter_vision_model: str = ""
+    openrouter_timeout_seconds: float = 20.0
+    openrouter_max_input_chars: int = 8000
+    openrouter_rate_limit_per_minute: int = 15
+    openrouter_site_url: str = ""
+    openrouter_app_name: str = "AllergyGuard"
 
     # Knowledge base changes need a second person to approve (four-eyes). Set false only for a
     # single-administrator deployment.
@@ -93,7 +98,25 @@ class Settings(BaseSettings):
     off_user_agent: str = "AllergyGuard/0.1 (allergen information app)"
     off_timeout_seconds: float = 8.0
     max_upload_mb: int = 10
+    max_total_upload_mb: int = 25
     tesseract_cmd: str = ""  # empty = use `tesseract` on PATH
+
+    # Parallel packaged-food pipeline concurrency & timeouts
+    barcode_concurrency_limit: int = 3
+    ocr_concurrency_limit: int = 2
+    product_lookup_concurrency_limit: int = 4
+    vision_concurrency_limit: int = 2
+    barcode_timeout_seconds: float = 5.0
+    ocr_timeout_seconds: float = 15.0
+    product_lookup_timeout_seconds: float = 10.0
+    vision_timeout_seconds: float = 25.0
+
+    # Vision provider strategy: "openrouter" | "local_http" | "disabled"
+    # Local vision models (e.g. SmolVLM2-2.2B-Instruct or Qwen2.5-VL-3B-Instruct) run in an optional
+    # external inference service so FastAPI workers never load heavy weights per process.
+    vision_provider: str = "openrouter"
+    local_vision_service_url: str = ""
+    local_vision_model: str = "HuggingFaceTB/SmolVLM2-2.2B-Instruct"
 
     # Automatic ingredient image discovery & local cache
     image_discovery_enabled: bool = True

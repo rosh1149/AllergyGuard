@@ -264,7 +264,7 @@ export function RecipeEditor({
         </div>
         {aiSuggestions.length > 0 && (
           <div className="stack-sm" style={{ marginTop: "0.6rem" }}>
-            <small className="muted">Source: {aiSource === "gemini" ? "Gemini AI (unverified)" : "Built-in engine"}</small>
+            <small className="muted">Source: {aiSource === "openrouter" ? "OpenRouter AI (unverified)" : "Built-in engine"}</small>
             {aiSuggestions.map((it, idx) => (
               <div key={idx} className="spread" style={{ gap: "0.5rem", padding: "0.4rem 0", borderBottom: "1px solid var(--ag-border)" }}>
                 <div>
