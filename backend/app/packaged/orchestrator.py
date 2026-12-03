@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -177,6 +178,7 @@ async def orchestrate_packaged_processing(
     vision_sem = asyncio.Semaphore(max(1, s.vision_concurrency_limit))
 
     # Stage 2: Launch barcode decoding and OCR concurrently across all unique images
+    t_stage2 = time.perf_counter()
     barcode_tasks = [
         asyncio.create_task(
             _run_bounded(barcode_sem, s.barcode_timeout_seconds, scan_image_barcodes, img.image, img.image_id, img.index)
@@ -201,6 +203,8 @@ async def orchestrate_packaged_processing(
                 barcode_results.append(BarcodeScanResult(available=False, error=type(res).__name__))
             else:
                 barcode_results.append(res)
+    if timer is not None:
+        timer.ms["barcode"] = max(1, round((time.perf_counter() - t_stage2) * 1000)) if unique_images else 0
 
     barcode_available = True if not unique_images else any(r.available for r in barcode_results)
     barcode_observations: list[BarcodeObservation] = []
@@ -224,6 +228,7 @@ async def orchestrate_packaged_processing(
     barcode_lookup_failed = False
     barcode_failure_msg = ""
 
+    t_lookup = time.perf_counter()
     if adapter.client is not None and barcodes:
         for code in barcodes:
             try:
@@ -231,10 +236,12 @@ async def orchestrate_packaged_processing(
             except asyncio.TimeoutError:
                 barcode_lookup_failed = True
                 barcode_failure_msg = FAILURE_MESSAGES[AdapterStatus.unavailable]
+                step_events.append(("product_lookup", "failed", "Product database unavailable."))
                 continue
             except Exception:
                 barcode_lookup_failed = True
                 barcode_failure_msg = FAILURE_MESSAGES[AdapterStatus.unavailable]
+                step_events.append(("product_lookup", "failed", "Product database unavailable."))
                 continue
 
             if res.status.failed:
@@ -247,11 +254,14 @@ async def orchestrate_packaged_processing(
                     break
                 barcode_lookup_failed = True
                 barcode_failure_msg = FAILURE_MESSAGES.get(res.status, FAILURE_MESSAGES[AdapterStatus.unavailable])
+                step_events.append(("product_lookup", "failed", f"Product database {res.status.value.replace('_', ' ')}."))
             elif res.status == AdapterStatus.ok and res.payload is not None:
                 barcode_product = res.payload
                 barcode_lookup_failed = False
                 step_events.append(("product_lookup", "done", res.detail))
                 break
+    if timer is not None:
+        timer.ms["product_lookup"] = max(1, round((time.perf_counter() - t_lookup) * 1000)) if barcodes else 0
 
     # Stage 4A: Early conditional vision decision while OCR may still be running
     poor_quality = bool(unique_images) and all(img.quality_status == "poor" for img in unique_images)
@@ -295,6 +305,8 @@ async def orchestrate_packaged_processing(
                 )
             else:
                 ocr_observations.append(res)
+    if timer is not None:
+        timer.ms["ocr"] = max(1, round((time.perf_counter() - t_stage2) * 1000)) if unique_images else 0
 
     ocr_evidence = merge_ocr_observations(ocr_observations)
     if unique_images and not ocr_evidence.ocr_available:
@@ -334,6 +346,7 @@ async def orchestrate_packaged_processing(
             )
 
     vision_guess: ProductGuess | None = None
+    t_vis = time.perf_counter()
     if vision_task is not None:
         try:
             vision_guess = await vision_task
@@ -349,8 +362,12 @@ async def orchestrate_packaged_processing(
         except (asyncio.TimeoutError, Exception) as exc:
             log.warning("Vision task failed (%s); continuing without vision.", type(exc).__name__)
             step_events.append(("image_recognition", "failed", "Vision recognition timed out or failed."))
+        if timer is not None:
+            timer.ms["image_recognition"] = max(1, round((time.perf_counter() - t_vis) * 1000))
     else:
         step_events.append(("image_recognition", "skipped", f"Vision skipped ({vision_reason})."))
+        if timer is not None:
+            timer.ms["image_recognition"] = 0
 
     # Stage 3B: Progressive name search when barcode lookup didn't produce a usable product
     search_products: list[OffProduct] = []

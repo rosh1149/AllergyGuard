@@ -11,8 +11,11 @@ from pydantic import BaseModel
 from app.core.similarity import name_similarity
 from app.engine.types import (
     MIN_IDENTITY_CONFIDENCE,
+    MIN_SOURCE_CONFIDENCE,
+    AuthorityState,
     CrossContactDecl,
     EvidenceSource,
+    PanelRole,
     SourceType,
 )
 from app.packaged.barcode import BarcodeObservation
@@ -177,7 +180,8 @@ class IdentityResolver:
 
             if barcode_saved_from:
                 limitations.append(
-                    f"The product database could not be reached, so a saved copy from {barcode_saved_from:%Y-%m-%d} was used."
+                    f"The product database could not be reached, so a copy of its record saved on "
+                    f"{barcode_saved_from:%Y-%m-%d} was used."
                 )
 
             if conflicts:
@@ -332,34 +336,48 @@ class EvidenceAggregator:
         sources: list[EvidenceSource] = []
         notes: list[str] = []
 
-        # 1. Retain every image's OCR observation with provenance (never discard other useful photos)
+        # 1. Retain distinct useful OCR panel observations with provenance (deduplicated)
+        seen_panels: set[str] = set()
         for obs in ocr_evidence.observations:
-            if not obs.available or not obs.ingredients_text.strip():
+            if not obs.available:
                 continue
-            cross_decls: list[CrossContactDecl] = []
-            if obs.may_contain_text.strip():
-                cross_decls = []  # parsed deterministically via cross_contact_text below
+            has_ing = bool(obs.ingredients_text.strip()) and obs.panel_role == PanelRole.INGREDIENTS_PANEL.value
+            has_cc_only = (not has_ing) and bool(obs.may_contain_text.strip())
+            if not has_ing and not has_cc_only:
+                continue
+            if has_ing:
+                norm_panel = " ".join(obs.ingredients_text.strip().lower().split())
+                if norm_panel in seen_panels:
+                    continue
+                seen_panels.add(norm_panel)
+            auth = AuthorityState.VERIFIED.value if obs.confidence >= MIN_SOURCE_CONFIDENCE else AuthorityState.CANDIDATE.value
             sources.append(
                 EvidenceSource(
                     id=f"label:{obs.image_id or obs.image_index}",
                     type=SourceType.label_ocr,
                     name=f"Package label photo {obs.image_index + 1}",
-                    ingredients_text=obs.ingredients_text,
+                    ingredients_text=obs.ingredients_text if has_ing else None,
                     cross_contact_text=obs.may_contain_text or None,
-                    complete=obs.found_heading and not obs.cropped_or_incomplete,
+                    complete=has_ing and obs.found_heading and not obs.cropped_or_incomplete,
                     confidence=obs.confidence,
-                    reference=f"analysis {analysis_id[:8]} · photo {obs.image_index + 1} ({obs.image_id})",
+                    reference=f"label photo {obs.image_index + 1}",
                     verification="label",
                     as_of=now,
                     note=f"contains={obs.contains_text}" if obs.contains_text else "",
+                    authority_status=auth,
+                    panel_role=obs.panel_role,
+                    extraction_method="tesseract_ocr",
+                    extraction_version="1.0",
+                    analysis_id=analysis_id,
+                    image_id=obs.image_id,
                 )
             )
-            if not obs.found_heading:
+            if has_ing and not obs.found_heading:
                 notes.append(
                     f"Photo {obs.image_index + 1}: no 'Ingredients' heading was found; the text read may not be the full ingredient list."
                 )
 
-        # 2. Separate Contains declarations as distinct label_ocr evidence if not already in ingredients_text
+        # 2. Separate Contains declarations as distinct allergen-declaration evidence
         for img_id, contains_txt in ocr_evidence.contains_declarations:
             if contains_txt.strip():
                 sources.append(
@@ -373,10 +391,17 @@ class EvidenceAggregator:
                         reference=f"Contains declaration ({img_id})",
                         verification="label",
                         as_of=now,
+                        authority_status=AuthorityState.VERIFIED.value,
+                        panel_role=PanelRole.ALLERGEN_DECLARATION.value,
+                        extraction_method="tesseract_ocr",
+                        extraction_version="1.0",
+                        analysis_id=analysis_id,
+                        image_id=img_id,
                     )
                 )
 
-        # 3. Only CONFIRMED product identity authorizes verified product-specific DB evidence!
+        # 3. CONFIRMED identity authorizes full product DB evidence; unambiguous PROBABLE >= MIN_IDENTITY_CONFIDENCE
+        #    may surface PRESENT allergens with complete=False (never establishing NOT_LISTED).
         p = identity.product
         if p is not None and identity.authorizes_verified_product_db:
             src = OpenFoodFactsAdapter.to_evidence(p)
@@ -387,6 +412,12 @@ class EvidenceAggregator:
                 notes.append("Product database entries are community-maintained and may not match the current recipe.")
             else:
                 notes.append("The product database entry has no ingredient information.")
+        elif p is not None and identity.state == IdentityState.PROBABLE and identity.confidence >= MIN_IDENTITY_CONFIDENCE:
+            src = OpenFoodFactsAdapter.to_evidence(p)
+            if src is not None:
+                src.complete = False
+                sources.append(src)
+                notes.append("Product database entries are community-maintained and may not match the current recipe.")
         elif p is not None and identity.state in (IdentityState.PROBABLE, IdentityState.AMBIGUOUS):
             # Preserve existing safety rule: uncertain identity (confidence < MIN_IDENTITY_CONFIDENCE)
             # is NOT treated as verified product-specific evidence.

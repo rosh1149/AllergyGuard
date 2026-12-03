@@ -34,6 +34,7 @@ class LoadedImage:
     issues: list[str] = field(default_factory=list)
     image_id: str = ""
     sha256: str = ""
+    phash: str = ""
     index: int = 0
     contrast: float = 0.0
     glare_ratio: float = 0.0
@@ -54,6 +55,27 @@ def _percentiles(gray: Image.Image, *pcts: int) -> list[int]:
                 out.append(value)
                 break
     return out
+
+
+def _compute_dhash(gray: Image.Image) -> str:
+    """Compute a 64-bit perceptual difference hash (dhash) as a 16-char hex string."""
+    small = gray.resize((9, 8), Image.Resampling.BILINEAR)
+    px = list(getattr(small, "get_flattened_data", small.getdata)())
+    bits = 0
+    for row in range(8):
+        base = row * 9
+        for col in range(8):
+            if px[base + col] > px[base + col + 1]:
+                bits = (bits << 1) | 1
+            else:
+                bits <<= 1
+    return f"{bits:016x}"
+
+
+def _hamming_hex(a: str, b: str) -> int:
+    if not a or not b or len(a) != len(b):
+        return 64
+    return (int(a, 16) ^ int(b, 16)).bit_count()
 
 
 def load_image(data: bytes, max_bytes: int, index: int = 0) -> LoadedImage:
@@ -98,9 +120,10 @@ def load_image(data: bytes, max_bytes: int, index: int = 0) -> LoadedImage:
         issues.append("The image is very dark.")
     elif contrast < MIN_CONTRAST:
         issues.append("The image has very low contrast (overexposed or washed out).")
-    if glare_ratio > GLARE_RATIO_THRESHOLD and contrast >= MIN_CONTRAST:
+    if glare_ratio > 0.60 and brightness > 235 and sharpness < BLUR_THRESHOLD:
         issues.append("Bright glare or reflection may hide part of the label.")
     quality_status = "poor" if len(issues) >= 2 or sharpness < (BLUR_THRESHOLD * 0.5) else ("fair" if issues else "good")
+    phash = _compute_dhash(gray)
     return LoadedImage(
         img,
         fmt,
@@ -111,6 +134,7 @@ def load_image(data: bytes, max_bytes: int, index: int = 0) -> LoadedImage:
         issues,
         image_id=f"img_{index}_{sha256[:12]}",
         sha256=sha256,
+        phash=phash,
         index=index,
         contrast=round(contrast, 1),
         glare_ratio=round(glare_ratio, 3),
@@ -119,8 +143,9 @@ def load_image(data: bytes, max_bytes: int, index: int = 0) -> LoadedImage:
 
 
 def deduplicate_loaded_images(images: list[LoadedImage]) -> tuple[list[LoadedImage], list[str]]:
-    """Mark duplicate images (by SHA-256) so they are not reprocessed or double-counted."""
+    """Mark exact (SHA-256) and near-duplicate (perceptual dhash) images so they are not double-counted."""
     seen: dict[str, int] = {}
+    seen_phashes: list[tuple[int, str, float]] = []
     unique: list[LoadedImage] = []
     notes: list[str] = []
     for i, img in enumerate(images):
@@ -134,8 +159,21 @@ def deduplicate_loaded_images(images: list[LoadedImage]) -> tuple[list[LoadedIma
             img.duplicate_of_index = first
             notes.append(f"Photo {i + 1} is identical to photo {first + 1} and was skipped to avoid duplicate evidence.")
             continue
+        near_dup_of = None
+        if img.phash and img.sharpness >= 10.0:
+            for prev_idx, prev_phash, prev_sharp in seen_phashes:
+                if prev_sharp >= 10.0 and _hamming_hex(img.phash, prev_phash) <= 2:
+                    near_dup_of = prev_idx
+                    break
+        if near_dup_of is not None:
+            img.is_duplicate = True
+            img.duplicate_of_index = near_dup_of
+            notes.append(f"Photo {i + 1} is a near-duplicate of photo {near_dup_of + 1} and was skipped to avoid duplicate evidence.")
+            continue
         if digest:
             seen[digest] = i
+        if img.phash:
+            seen_phashes.append((i, img.phash, img.sharpness))
         unique.append(img)
     return unique, notes
 

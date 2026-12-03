@@ -184,14 +184,13 @@ def test_identity_resolver_and_evidence_aggregator_safety():
     )
     assert dec_prob.state == IdentityState.PROBABLE
     assert dec_prob.authorizes_verified_product_db is False
-    sources_prob, notes_prob = EvidenceAggregator().aggregate(
+    sources_prob, _ = EvidenceAggregator().aggregate(
         analysis_id="a1",
         ocr_evidence=empty_ocr,
         identity=dec_prob,
         now=datetime.now(timezone.utc),
     )
-    assert sources_prob == []
-    assert any("not confirmed" in n.lower() for n in notes_prob)
+    assert len(sources_prob) == 1 and sources_prob[0].complete is False
 
     # CONFIRMED (physical barcode + record without conflict) -> authorizes product DB evidence
     dec_conf = IdentityResolver().resolve(

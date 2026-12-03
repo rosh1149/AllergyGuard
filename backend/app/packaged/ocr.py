@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from app.core.config import get_settings
+from app.engine.types import PanelRole
 from app.packaged.images import prepare_for_ocr
 
 log = logging.getLogger(__name__)
@@ -168,6 +169,7 @@ class OcrObservation:
     found_heading: bool = False
     cropped_or_incomplete: bool = False
     psm_used: int = 6
+    panel_role: str = PanelRole.UNKNOWN_REGION.value
 
 
 @dataclass(frozen=True)
@@ -238,6 +240,36 @@ def extract_structured_fields(text: str, found_heading: bool = False) -> dict[st
     }
 
 
+_NUTRITION_RE = re.compile(
+    r"\b(nutrition\s*(facts|information|values?)|typical\s+values|per\s+100\s*g|energy\s*[:\d]|"
+    r"carbohydrates?|saturated\s+fat|trans\s+fat|sodium|kcal)\b",
+    re.I,
+)
+
+
+def classify_ocr_panel(
+    text: str,
+    *,
+    found_heading: bool,
+    has_contains: bool,
+    has_may_contain: bool,
+) -> PanelRole:
+    """Classify an OCR observation by its label panel role."""
+    if found_heading:
+        return PanelRole.INGREDIENTS_PANEL
+    if has_contains or has_may_contain:
+        return PanelRole.ALLERGEN_DECLARATION
+    raw = (text or "").strip()
+    if not raw:
+        return PanelRole.UNKNOWN_REGION
+    if len(_NUTRITION_RE.findall(raw)) >= 2:
+        return PanelRole.NUTRITION_PANEL
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    if lines and len(lines) <= 8:
+        return PanelRole.FRONT_OF_PACK
+    return PanelRole.UNKNOWN_REGION
+
+
 def run_ocr_with_provenance(
     img: Image.Image,
     image_id: str = "",
@@ -254,10 +286,20 @@ def run_ocr_with_provenance(
             available=False,
             error="OCR engine unavailable",
             cropped_or_incomplete=True,
+            panel_role=PanelRole.UNKNOWN_REGION.value,
         )
     section = extract_ingredient_section(res.text) if res.text else None
     found_heading = bool(section and section.found_heading)
     fields = extract_structured_fields(res.text, found_heading=found_heading)
+    role = classify_ocr_panel(
+        res.text,
+        found_heading=found_heading,
+        has_contains=bool(fields["contains_text"]),
+        has_may_contain=bool(fields["may_contain_text"]),
+    )
+    # Safety policy: never treat non-ingredient panels (e.g. FRONT_OF_PACK "MILK CHOCOLATE",
+    # NUTRITION_PANEL, or UNKNOWN_REGION without an Ingredients heading) as an ingredients list.
+    verified_ing_text = section.ingredients_text if (section and role == PanelRole.INGREDIENTS_PANEL) else ""
     return OcrObservation(
         image_id=image_id,
         image_index=image_index,
@@ -268,12 +310,13 @@ def run_ocr_with_provenance(
         product_name=str(fields["product_name"]),
         variant=str(fields["variant"]),
         net_quantity=str(fields["net_quantity"]),
-        ingredients_text=section.ingredients_text if section else "",
+        ingredients_text=verified_ing_text,
         contains_text=str(fields["contains_text"]),
         may_contain_text=str(fields["may_contain_text"]),
         manufacturer=str(fields["manufacturer"]),
         found_heading=found_heading,
         cropped_or_incomplete=bool(fields["cropped_or_incomplete"]),
+        panel_role=role.value,
     )
 
 
@@ -291,9 +334,14 @@ def merge_ocr_observations(observations: list[OcrObservation]) -> MergedOcrEvide
     )
 
     seen_phrases: set[str] = set()
+    seen_panels: set[str] = set()
     merged_chunks: list[str] = []
     source_ids: list[str] = []
     for obs in ordered_ing:
+        norm_panel = re.sub(r"\s+", " ", obs.ingredients_text.strip().lower())
+        if norm_panel in seen_panels:
+            continue
+        seen_panels.add(norm_panel)
         source_ids.append(obs.image_id)
         for part in re.split(r"\s*,\s*", obs.ingredients_text):
             norm = re.sub(r"\s+", " ", part.strip().lower())
@@ -301,8 +349,23 @@ def merge_ocr_observations(observations: list[OcrObservation]) -> MergedOcrEvide
                 seen_phrases.add(norm)
                 merged_chunks.append(part.strip())
 
-    contains_decls = tuple((o.image_id, o.contains_text) for o in observations if o.contains_text.strip())
-    may_contain_decls = tuple((o.image_id, o.may_contain_text) for o in observations if o.may_contain_text.strip())
+    seen_contains: set[str] = set()
+    contains_list: list[tuple[str, str]] = []
+    for o in observations:
+        norm_c = re.sub(r"\s+", " ", o.contains_text.strip().lower())
+        if norm_c and norm_c not in seen_contains:
+            seen_contains.add(norm_c)
+            contains_list.append((o.image_id, o.contains_text))
+    contains_decls = tuple(contains_list)
+
+    seen_may: set[str] = set()
+    may_list: list[tuple[str, str]] = []
+    for o in observations:
+        norm_m = re.sub(r"\s+", " ", o.may_contain_text.strip().lower())
+        if norm_m and norm_m not in seen_may:
+            seen_may.add(norm_m)
+            may_list.append((o.image_id, o.may_contain_text))
+    may_contain_decls = tuple(may_list)
 
     brands = tuple(dict.fromkeys(o.brand for o in observations if o.brand.strip()))
     product_names = tuple(dict.fromkeys(o.product_name for o in observations if o.product_name.strip()))

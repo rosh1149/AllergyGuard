@@ -121,10 +121,20 @@ def _prepare(kb: KnowledgeBase, src: EvidenceSource, ctx: AnalysisContext, now: 
         and ctx.identity_confidence is not None
         and ctx.identity_confidence < MIN_IDENTITY_CONFIDENCE
     )
-    trusted = (src.type in AUTHORITATIVE or ab.no_source_reliability) and identity_ok
+    low_conf_ocr = (
+        src.type == SourceType.label_ocr
+        and src.confidence < MIN_SOURCE_CONFIDENCE
+        and not ab.no_source_reliability
+    )
+    trusted = (src.type in AUTHORITATIVE or ab.no_source_reliability) and identity_ok and not low_conf_ocr
 
     age = _age_days(src, now)
-    fresh = src.max_age_days is None or age is None or age <= src.max_age_days
+    if src.max_age_days is None:
+        fresh = True
+    elif age is None:
+        fresh = False
+    else:
+        fresh = age <= src.max_age_days
     unresolved = list(dict.fromkeys(
         n.original for n in normalized if n.counts and n.resolution is not None and n.resolution.status == "unresolved"))
     incomplete = list(dict.fromkeys(
@@ -144,7 +154,11 @@ def _prepare(kb: KnowledgeBase, src: EvidenceSource, ctx: AnalysisContext, now: 
     elif not items:
         reason = "No ingredients were found in this source."
     elif not fresh:
-        reason = f"The information is {age} days old (more than {src.max_age_days}) and may be out of date."
+        reason = (
+            f"The information is {age} days old (more than {src.max_age_days}) and may be out of date."
+            if age is not None
+            else "The source update date is unknown, so its current formulation cannot be confirmed."
+        )
     elif unresolved or incomplete:
         parts = []
         if unresolved:
@@ -196,6 +210,8 @@ def _ref(
         source_verification=p.src.verification,
         source_as_of=p.src.as_of,
         collected_at=p.collected_at,
+        authority_status=p.src.authority_status,
+        panel_role=p.src.panel_role,
     )
 
 
@@ -209,10 +225,10 @@ def _collect(
     custom_concepts = {t: kb.alias_to_concept[t] for t in custom_terms if t in kb.alias_to_concept}
 
     for p in prepared:
-        presence_kind = "presence" if p.trusted else "candidate"
         for n in p.normalized:
             if not n.counts or n.resolution is None:
                 continue
+            item_kind = "presence" if (p.trusted and n.method != "semantic") else "candidate"
             item, shown = n.text, n.original
             claims = free_from_claims(item)
             claim_codes: set[str] = set()
@@ -231,9 +247,9 @@ def _collect(
                     if code in definite:
                         continue
                     definite.add(code)
-                    ev[code].append(_ref(p, presence_kind, shown, cm.alias, concept=cm.slug, path=path.text, certainty="definite", n=n,
+                    ev[code].append(_ref(p, item_kind, shown, cm.alias, concept=cm.slug, path=path.text, certainty="definite", n=n,
                                         nodes=path.nodes))
-                    if p.trusted:
+                    if item_kind == "presence":
                         p.present_codes.add(code)
                 elif not current_ablation().no_uncertainty:  # ablation: possible links are ignored
                     ev[code].append(_ref(p, "possible_source", shown, cm.alias, concept=cm.slug, path=path.text, certainty="possible", n=n,
@@ -242,8 +258,8 @@ def _collect(
                 if m.allergen_code in claim_codes or m.allergen_code in definite:
                     continue
                 definite.add(m.allergen_code)
-                ev[m.allergen_code].append(_ref(p, presence_kind, shown, m.term, n=n))
-                if p.trusted:
+                ev[m.allergen_code].append(_ref(p, item_kind, shown, m.term, n=n))
+                if item_kind == "presence":
                     p.present_codes.add(m.allergen_code)
 
             for term in custom_terms:
@@ -252,9 +268,9 @@ def _collect(
                 if any(term in c for c in claims):
                     ev[key].append(_ref(p, "claim", shown, detail=f"'{shown}' claims to be free of it", n=n))
                 elif custom_match(term, item):
-                    ev[key].append(_ref(p, presence_kind, shown, term, n=n))
+                    ev[key].append(_ref(p, item_kind, shown, term, n=n))
                 elif via:
-                    ev[key].append(_ref(p, presence_kind, shown, via.alias, concept=via.slug,
+                    ev[key].append(_ref(p, item_kind, shown, via.alias, concept=via.slug,
                                         path=f"{kb.concepts[via.slug].name}, made from or containing {term}", n=n))
             general = res.status == "ambiguous_source" or (res.status == "possible_allergen" and is_nonspecific(item))
             if general and n.role != "compound" and item not in nonspecific:

@@ -120,7 +120,15 @@ def _acceptable(text: str, result: AnalysisResult) -> bool:
     if not text or _FORBIDDEN.search(text):
         return False
     lowered = text.lower()
-    return all(a.name.lower() in lowered for a in result.your_allergens)
+    if not all(a.name.lower() in lowered for a in result.your_allergens):
+        return False
+    # Ensure canonical outcome labels are preserved and never contradicted by AI wording
+    if result.your_allergens and not all(a.outcome_label.lower() in lowered for a in result.your_allergens):
+        return False
+    has_not_listed = any(a.outcome == Outcome.NOT_LISTED_IN_VERIFIED_RECORDS for a in result.your_allergens)
+    if not has_not_listed and "not listed in verified records" in lowered:
+        return False
+    return True
 
 
 def llm_explanation(result: AnalysisResult) -> str | None:

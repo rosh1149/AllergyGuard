@@ -34,6 +34,22 @@ SEVERITY = [
 ]
 
 
+class AuthorityState(str, enum.Enum):
+    CANDIDATE = "CANDIDATE"
+    VERIFIED = "VERIFIED"
+    HUMAN_CONFIRMED = "HUMAN_CONFIRMED"
+    REJECTED = "REJECTED"
+
+
+class PanelRole(str, enum.Enum):
+    FRONT_OF_PACK = "FRONT_OF_PACK"
+    INGREDIENTS_PANEL = "INGREDIENTS_PANEL"
+    ALLERGEN_DECLARATION = "ALLERGEN_DECLARATION"
+    NUTRITION_PANEL = "NUTRITION_PANEL"
+    BARCODE_REGION = "BARCODE_REGION"
+    UNKNOWN_REGION = "UNKNOWN_REGION"
+
+
 class SourceType(str, enum.Enum):
     label_ocr = "label_ocr"  # ingredient text read from the customer's label photo
     label_manual = "label_manual"  # label text typed in by the customer
@@ -146,6 +162,13 @@ class EvidenceSource:
     max_age_days: int | None = None
     # Whether cross-contact was assessed by the source. None = not applicable / not stated.
     cross_contact_assessed: bool | None = None
+    # Explicit evidence contract metadata (optional for backwards compatibility).
+    authority_status: str = ""  # CANDIDATE | VERIFIED | HUMAN_CONFIRMED | REJECTED
+    panel_role: str = ""  # FRONT_OF_PACK | INGREDIENTS_PANEL | ALLERGEN_DECLARATION | ...
+    extraction_method: str = ""
+    extraction_version: str = ""
+    analysis_id: str = ""
+    image_id: str = ""
 
 
 class StageRecord(BaseModel):
@@ -202,6 +225,8 @@ class EvidenceRef(BaseModel):
     source_as_of: datetime | None = None
     collected_at: datetime | None = None
     conflict_ids: list[str] = Field(default_factory=list)
+    authority_status: str = ""
+    panel_role: str = ""
 
 
 class IngredientResolution(BaseModel):
@@ -316,6 +341,8 @@ class AnalysisResult(BaseModel):
     ingredients: list[IngredientResolution] = Field(default_factory=list)
     extracted_entities: list[ExtractedEntity] = Field(default_factory=list)
     knowledge_version: int = 0
+    engine_version: str = "1.1"
+    policy_version: str = "1.1"
     assessment_id: int | None = None  # the stored record of this assessment (set by the service)
     evaluated_at: datetime | None = None
     # Processing stages with timings and counts (pipeline + engine). Contains no personal data.

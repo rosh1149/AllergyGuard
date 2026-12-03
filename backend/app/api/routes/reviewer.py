@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.api.deps import DB, CurrentAdmin, CurrentReviewer
 from app.community.service import admin_user_ids, create_notification, write_audit_log
@@ -158,11 +158,24 @@ def recommend_proposal(proposal_id: int, data: ReviewerRecommendationIn, reviewe
     if p.proposed_by_id == reviewer.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You cannot review your own proposal.")
 
-    p.reviewer_recommendation = data.recommendation
-    p.reviewer_notes = data.notes
-    p.reviewed_by_id = reviewer.id
-    p.reviewed_at = utcnow()
-    p.status = ProposalStatus.reviewed
+    res = db.execute(
+        update(KnowledgeProposal)
+        .where(
+            KnowledgeProposal.id == proposal_id,
+            KnowledgeProposal.status == ProposalStatus.pending,
+        )
+        .values(
+            reviewer_recommendation=data.recommendation,
+            reviewer_notes=data.notes,
+            reviewed_by_id=reviewer.id,
+            reviewed_at=utcnow(),
+            status=ProposalStatus.reviewed,
+        )
+    )
+    if res.rowcount == 0:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Proposal has already been reviewed or finalized.")
+    db.refresh(p)
 
     write_audit_log(
         db,
@@ -198,11 +211,29 @@ def recommend_report(report_id: int, data: ReviewerRecommendationIn, reviewer: C
     if r.status in (CommunityReportStatus.APPROVED.value, CommunityReportStatus.REJECTED.value, CommunityReportStatus.RESOLVED.value):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Report already finalized.")
 
-    r.reviewer_recommendation = data.recommendation
-    r.reviewer_notes = data.notes
-    r.reviewed_by_id = reviewer.id
-    r.reviewed_at = utcnow()
-    r.status = CommunityReportStatus.EXPERT_REVIEWED.value
+    res = db.execute(
+        update(CommunityReport)
+        .where(
+            CommunityReport.id == report_id,
+            CommunityReport.status.in_([
+                CommunityReportStatus.SUBMITTED.value,
+                CommunityReportStatus.UNDER_REVIEW.value,
+                CommunityReportStatus.CORRECTION_PROPOSED.value,
+                CommunityReportStatus.DISPUTED.value,
+            ]),
+        )
+        .values(
+            reviewer_recommendation=data.recommendation,
+            reviewer_notes=data.notes,
+            reviewed_by_id=reviewer.id,
+            reviewed_at=utcnow(),
+            status=CommunityReportStatus.EXPERT_REVIEWED.value,
+        )
+    )
+    if res.rowcount == 0:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Report has already been reviewed or finalized.")
+    db.refresh(r)
 
     write_audit_log(
         db,
@@ -239,11 +270,29 @@ def recommend_contribution(contribution_id: int, data: ReviewerRecommendationIn,
     if c.status in (ContributionStatus.ADMIN_APPROVED.value, ContributionStatus.REJECTED.value, ContributionStatus.WITHDRAWN.value):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Contribution already finalized.")
 
-    c.reviewer_recommendation = data.recommendation
-    c.reviewer_notes = data.notes
-    c.reviewed_by_id = reviewer.id
-    c.reviewed_at = utcnow()
-    c.status = ContributionStatus.EXPERT_REVIEWED.value
+    res = db.execute(
+        update(CommunityContribution)
+        .where(
+            CommunityContribution.id == contribution_id,
+            CommunityContribution.status.in_([
+                ContributionStatus.SUBMITTED.value,
+                ContributionStatus.UNDER_REVIEW.value,
+                ContributionStatus.COMMUNITY_CONFIRMED.value,
+                ContributionStatus.DISPUTED.value,
+            ]),
+        )
+        .values(
+            reviewer_recommendation=data.recommendation,
+            reviewer_notes=data.notes,
+            reviewed_by_id=reviewer.id,
+            reviewed_at=utcnow(),
+            status=ContributionStatus.EXPERT_REVIEWED.value,
+        )
+    )
+    if res.rowcount == 0:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Contribution has already been reviewed or finalized.")
+    db.refresh(c)
 
     write_audit_log(
         db,
