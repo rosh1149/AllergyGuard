@@ -158,7 +158,9 @@ def test_photo_plus_name_agreement_is_trusted(client, demo, monkeypatch):
 
 
 def test_input_validation(client, demo):
-    assert analyze(client, demo["cust"], dish_name="x").status_code == 422  # no restaurant
+    r = analyze(client, demo["cust"], dish_name="x")
+    assert r.status_code == 200  # RF-20/RF-21: restaurant_name optional for Check any dish
+    assert r.json()["restaurant"]["registered"] is False
     assert analyze(client, demo["cust"], restaurant_id=demo["rid"]).status_code == 422  # no dish
     assert analyze(client, demo["cust"], restaurant_id=999999, dish_name="x").status_code == 404
     assert analyze(client, demo["owner"], restaurant_id=demo["rid"], dish_name="x").status_code == 403

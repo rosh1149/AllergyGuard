@@ -73,6 +73,16 @@ class LoginIn(BaseModel):
     password: str
 
 
+class PasswordChangeIn(BaseModel):
+    current_password: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return _check_password(v)
+
+
 class AllergenOut(BaseModel):
     model_config = {"from_attributes": True}
 

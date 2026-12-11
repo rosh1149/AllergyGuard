@@ -79,10 +79,13 @@ app.include_router(ingredient_images.router, prefix=API)
 
 @app.get(f"{API}/health", tags=["health"])
 def health() -> dict:
+    from app.core.redis_state import redis_health_check
+
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
     return {
         "status": "ok",
         "database": "ok",
+        "redis": redis_health_check(),
         "demo_mode": bool(settings.seed_demo_data and settings.environment != "production"),
     }

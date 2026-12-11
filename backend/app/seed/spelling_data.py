@@ -31,6 +31,8 @@ SPELLING_VARIANTS: dict[str, str] = {
     "musturd": "mustard", "mustrad": "mustard", "celary": "celery", "selery": "celery",
     "prawnes": "prawns", "anchovie": "anchovy", "anchovys": "anchovies",
     "panner": "paneer", "panir": "paneer", "ghi": "ghee",
+    "stablizer": "stabiliser", "stabilser": "stabiliser", "emulsifer": "emulsifier",
+    "maltodextrine": "maltodextrin", "straberry": "strawberry", "strawbery": "strawberry",
 }
 
 # Ingredient class names that introduce the actual ingredient: "emulsifier (soy lecithin)",

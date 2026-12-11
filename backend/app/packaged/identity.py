@@ -37,6 +37,7 @@ class IdentityState(str, Enum):
     PROBABLE = "PROBABLE"
     AMBIGUOUS = "AMBIGUOUS"
     UNIDENTIFIED = "UNIDENTIFIED"
+    MIXED_PRODUCTS = "MIXED_PRODUCTS"
 
 
 class AlertLevel(str, Enum):
@@ -49,6 +50,43 @@ class CandidateMatch(BaseModel):
     barcode: str
     name: str
     similarity: float
+
+
+@dataclass(frozen=True)
+class ImageIdentitySignal:
+    image_id: str
+    image_index: int
+    barcodes: tuple[str, ...] = ()
+    brand: str = ""
+    product_name: str = ""
+    variant: str = ""
+    net_quantity: str = ""
+    ingredients_text: str = ""
+    contains_text: str = ""
+    panel_role: str = ""
+    vision_brand: str = ""
+    vision_product_name: str = ""
+    vision_variant: str = ""
+
+    @property
+    def display_label(self) -> str:
+        vis = " ".join(p for p in (self.vision_brand, self.vision_product_name, self.vision_variant) if p).strip()
+        if vis:
+            return vis
+        ocr = " ".join(p for p in (self.brand, self.product_name) if p).strip()
+        if ocr:
+            return ocr
+        if self.barcodes:
+            return f"Barcode {self.barcodes[0]}"
+        return ""
+
+
+@dataclass(frozen=True)
+class MixedProductCheck:
+    is_mixed: bool = False
+    is_ambiguous: bool = False
+    reasons: tuple[str, ...] = ()
+    detected_products: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,6 +105,7 @@ class IdentityDecision:
     targeted_requests: tuple[str, ...] = ()
     alert_level: AlertLevel = AlertLevel.SUCCESS
     saved_copy_from: datetime | None = None
+    detected_products: tuple[str, ...] = ()
 
     @property
     def authorizes_verified_product_db(self) -> bool:
@@ -112,8 +151,94 @@ def _targeted_requests_for(
     return list(dict.fromkeys(reqs))
 
 
+def _ingredient_tokens(text: str) -> set[str]:
+    import re
+
+    items = [re.sub(r"[^a-z0-9\s]", "", p.lower()).strip() for p in text.split(",")]
+    return {x for x in items if len(x) >= 3}
+
+
 class IdentityResolver:
     """Single authoritative decision-maker for packaged-food product identity."""
+
+    @staticmethod
+    def check_cross_image_consistency(
+        signals: list[ImageIdentitySignal],
+        *,
+        user_barcode: str = "",
+    ) -> MixedProductCheck:
+        if not signals:
+            return MixedProductCheck()
+
+        reasons: list[str] = []
+        ambiguous_reasons: list[str] = []
+        detected = [s.display_label for s in signals if s.display_label]
+
+        # 1. Single-image or multi-image barcode vs user-entered barcode
+        if user_barcode:
+            for s in signals:
+                if s.barcodes and user_barcode not in s.barcodes:
+                    reasons.append(
+                        f"Photo {s.image_index + 1} has barcode {s.barcodes[0]}, which conflicts with entered barcode {user_barcode}."
+                    )
+
+        if len(signals) <= 1:
+            return MixedProductCheck(
+                is_mixed=bool(reasons),
+                reasons=tuple(dict.fromkeys(reasons)),
+                detected_products=tuple(dict.fromkeys(detected)),
+            )
+
+        # 2. Pairwise comparison across unique images
+        for i in range(len(signals)):
+            for j in range(i + 1, len(signals)):
+                a, b = signals[i], signals[j]
+                pa, pb = a.image_index + 1, b.image_index + 1
+
+                # Contradictory valid physical barcodes
+                if a.barcodes and b.barcodes and set(a.barcodes).isdisjoint(set(b.barcodes)):
+                    reasons.append(
+                        f"Photo {pa} (barcode {a.barcodes[0]}) and Photo {pb} (barcode {b.barcodes[0]}) belong to different products."
+                    )
+
+                # Incompatible brand / product name
+                la = " ".join(p for p in (a.vision_brand or a.brand, a.vision_product_name or a.product_name) if p).strip()
+                lb = " ".join(p for p in (b.vision_brand or b.brand, b.vision_product_name or b.product_name) if p).strip()
+                if len(la) >= 4 and len(lb) >= 4:
+                    sim = name_similarity(la, lb)
+                    if sim < 0.35:
+                        reasons.append(
+                            f"Photo {pa} ('{la}') and Photo {pb} ('{lb}') appear to be different products."
+                        )
+
+                # Incompatible variant
+                va = (a.vision_variant or a.variant).strip().lower()
+                vb = (b.vision_variant or b.variant).strip().lower()
+                if va and vb and va != vb:
+                    ambiguous_reasons.append(
+                        f"Photo {pa} shows variant '{va}' while Photo {pb} shows '{vb}'."
+                    )
+
+                # Multiple distinct ingredient panels with very low overlap
+                ta = _ingredient_tokens(a.ingredients_text)
+                tb = _ingredient_tokens(b.ingredients_text)
+                if len(ta) >= 3 and len(tb) >= 3:
+                    overlap = len(ta & tb) / max(1, min(len(ta), len(tb)))
+                    if overlap < 0.25:
+                        reasons.append(
+                            f"Photo {pa} and Photo {pb} contain incompatible ingredient lists ({overlap:.0%} overlap)."
+                        )
+                    elif overlap < 0.45 and not (a.barcodes and b.barcodes and not set(a.barcodes).isdisjoint(set(b.barcodes))):
+                        ambiguous_reasons.append(
+                            f"Photo {pa} and Photo {pb} have partially different ingredient lists ({overlap:.0%} overlap); please confirm they are the same product."
+                        )
+
+        return MixedProductCheck(
+            is_mixed=bool(reasons),
+            is_ambiguous=bool(ambiguous_reasons) and not bool(reasons),
+            reasons=tuple(dict.fromkeys(reasons or ambiguous_reasons)),
+            detected_products=tuple(dict.fromkeys(detected)),
+        )
 
     def resolve(
         self,
@@ -133,10 +258,41 @@ class IdentityResolver:
         vision_guess: ProductGuess | None,
         user_product_name: str,
         images: list[LoadedImage],
+        image_signals: list[ImageIdentitySignal] | None = None,
+        user_barcode: str = "",
     ) -> IdentityDecision:
         reasons: list[str] = []
         conflicts: list[str] = list(ocr_evidence.conflicts)
         limitations: list[str] = []
+
+        # 0. Cross-image mixed-product check BEFORE merging or trusting any product identity
+        mixed = self.check_cross_image_consistency(image_signals or [], user_barcode=user_barcode)
+        if mixed.is_mixed:
+            products_note = (
+                f" Detected products: {', '.join(mixed.detected_products)}."
+                if mixed.detected_products
+                else ""
+            )
+            return IdentityDecision(
+                state=IdentityState.MIXED_PRODUCTS,
+                product=None,
+                method="",
+                confidence=0.0,
+                guess_label=", ".join(mixed.detected_products),
+                query="",
+                reasons=mixed.reasons,
+                conflicts=mixed.reasons,
+                limitations=mixed.reasons,
+                needs_confirmation=False,
+                targeted_requests=(
+                    f"These photos appear to show different products and cannot be combined safely.{products_note} Upload photos of only one product at a time.",
+                ),
+                alert_level=AlertLevel.BLOCKED,
+                detected_products=mixed.detected_products,
+            )
+        if mixed.is_ambiguous:
+            conflicts.extend(mixed.reasons)
+            limitations.extend(mixed.reasons)
 
         if barcode_failure_msg:
             limitations.append(barcode_failure_msg)
@@ -248,17 +404,18 @@ class IdentityResolver:
                 CandidateMatch(barcode=p.barcode, name=p.display_name or p.barcode, similarity=round(s, 2))
                 for p, s in ranked[:3]
             )
-            ambiguous = len(ranked) > 1 and (sim - ranked[1][1] < AMBIGUITY_MARGIN)
+            ambiguous = (len(ranked) > 1 and (sim - ranked[1][1] < AMBIGUITY_MARGIN)) or mixed.is_ambiguous
             raw_conf = round(search_base_confidence * sim, 2)
             if ambiguous:
                 conf = min(raw_conf, AMBIGUOUS_CONFIDENCE_CAP)
                 state = IdentityState.AMBIGUOUS
-                limitations.append(
-                    f"Several products match '{search_query}' about equally well ("
-                    + ", ".join(c.name for c in candidates)
-                    + "). Choose yours or scan the barcode; until then the product database is not treated as reliable."
-                )
-                reasons.append("Multiple plausible product matches remain.")
+                if not mixed.is_ambiguous:
+                    limitations.append(
+                        f"Several products match '{search_query}' about equally well ("
+                        + ", ".join(c.name for c in candidates)
+                        + "). Choose yours or scan the barcode; until then the product database is not treated as reliable."
+                    )
+                reasons.append("Multiple plausible product matches or ambiguous image associations remain.")
             else:
                 conf = min(raw_conf, PROBABLE_CONFIDENCE_CAP)
                 state = IdentityState.PROBABLE
@@ -305,20 +462,22 @@ class IdentityResolver:
             conflicts=conflicts,
         )
         has_any_ocr = bool(ocr_evidence.combined_ingredients_text.strip())
-        alert = AlertLevel.NEEDS_ATTENTION if has_any_ocr else AlertLevel.BLOCKED
+        final_state = IdentityState.AMBIGUOUS if mixed.is_ambiguous else IdentityState.UNIDENTIFIED
+        alert = AlertLevel.NEEDS_ATTENTION if (has_any_ocr or mixed.is_ambiguous) else AlertLevel.BLOCKED
         return IdentityDecision(
-            state=IdentityState.UNIDENTIFIED,
+            state=final_state,
             product=None,
             method="",
             confidence=0.0,
             guess_label=guess_label,
             query=search_query,
-            reasons=tuple(reasons or ("Product identity could not be confirmed.",)),
+            reasons=tuple(reasons or mixed.reasons or ("Product identity could not be confirmed.",)),
             conflicts=tuple(conflicts),
             limitations=tuple(dict.fromkeys(limitations)),
-            needs_confirmation=False,
+            needs_confirmation=mixed.is_ambiguous,
             targeted_requests=tuple(targeted),
             alert_level=alert,
+            detected_products=mixed.detected_products,
         )
 
 
@@ -375,6 +534,10 @@ class EvidenceAggregator:
             if has_ing and not obs.found_heading:
                 notes.append(
                     f"Photo {obs.image_index + 1}: no 'Ingredients' heading was found; the text read may not be the full ingredient list."
+                )
+            if "discarded unreadable OCR fragment" in getattr(obs, "ocr_artifacts_cleaned", ()):
+                notes.append(
+                    f"Photo {obs.image_index + 1}: some unreadable symbols or text fragments were present; verify the physical label."
                 )
 
         # 2. Separate Contains declarations as distinct allergen-declaration evidence

@@ -37,10 +37,26 @@ class AssessmentDetail(AssessmentSummary):
     result: dict
 
 
-def _outdated(db, a: Assessment, kv: int) -> list[str]:
+def _current_profile_codes(user) -> set[str]:
+    codes = {ca.allergen.code for ca in getattr(user, "allergies", []) or [] if getattr(ca, "allergen", None)}
+    customs = {f"custom:{c.term.strip().lower()}" for c in getattr(user, "custom_allergies", []) or [] if c.term.strip()}
+    return codes | customs
+
+
+def _outdated(db, a: Assessment, kv: int, user=None) -> list[str]:
     reasons = []
     if a.knowledge_version != kv:
         reasons.append(f"The allergen knowledge base has been updated (v{a.knowledge_version} -> v{kv}).")
+    if user is not None and isinstance(a.result, dict):
+        your_list = a.result.get("your_allergens")
+        if isinstance(your_list, list):
+            assessed_codes = {
+                str(item.get("code"))
+                for item in your_list
+                if isinstance(item, dict) and item.get("code")
+            }
+            if assessed_codes != _current_profile_codes(user):
+                reasons.append("Your saved allergy profile has changed since this check.")
     if a.recipe_version_id is not None:
         v = db.get(RecipeVersion, a.recipe_version_id)
         if v is None or current_version(v.menu_item) is not v:
@@ -57,8 +73,8 @@ def _outdated(db, a: Assessment, kv: int) -> list[str]:
     return reasons
 
 
-def _summary(db, a: Assessment, kv: int, cls=AssessmentSummary, **extra):
-    reasons = _outdated(db, a, kv)
+def _summary(db, a: Assessment, kv: int, cls=AssessmentSummary, user=None, **extra):
+    reasons = _outdated(db, a, kv, user=user)
     return cls(
         id=a.id, kind=a.kind, label=a.label, overall_outcome=a.overall_outcome, outcomes=a.outcomes,
         knowledge_version=a.knowledge_version, created_at=a.created_at, barcode=a.barcode,
@@ -74,7 +90,7 @@ def list_assessments(user: CurrentCustomer, db: DB, limit: int = Query(50, ge=1,
         select(Assessment).where(Assessment.customer_id == user.id)
         .order_by(Assessment.created_at.desc(), Assessment.id.desc()).limit(limit)
     ).all()
-    return [_summary(db, a, kv) for a in rows]
+    return [_summary(db, a, kv, user=user) for a in rows]
 
 
 @router.get("/count")
@@ -87,7 +103,7 @@ def get_assessment(assessment_id: int, user: CurrentCustomer, db: DB) -> Assessm
     a = db.get(Assessment, assessment_id)
     if a is None or a.customer_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Assessment not found.")
-    return _summary(db, a, knowledge_version(db), AssessmentDetail, sources=a.sources, result=a.result)
+    return _summary(db, a, knowledge_version(db), AssessmentDetail, user=user, sources=a.sources, result=a.result)
 
 
 @router.delete("/{assessment_id}", status_code=status.HTTP_204_NO_CONTENT)

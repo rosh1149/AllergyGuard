@@ -34,6 +34,8 @@ from app.packaged.identity import (
     EvidenceAggregator,
     IdentityDecision,
     IdentityResolver,
+    IdentityState,
+    ImageIdentitySignal,
 )
 from app.packaged.images import LoadedImage, deduplicate_loaded_images
 from app.packaged.ocr import MergedOcrEvidence, OcrObservation, merge_ocr_observations, run_ocr_with_provenance
@@ -369,14 +371,37 @@ async def orchestrate_packaged_processing(
         if timer is not None:
             timer.ms["image_recognition"] = 0
 
-    # Stage 3B: Progressive name search when barcode lookup didn't produce a usable product
+    # Build per-image identity signals from barcodes + OCR before lookup/merging
+    user_bc = normalize_barcode(barcode_input) or ""
+    image_signals: list[ImageIdentitySignal] = []
+    for idx, img in enumerate(unique_images):
+        bc_codes = tuple(barcode_results[idx].valid_codes) if idx < len(barcode_results) else ()
+        obs = ocr_observations[idx] if idx < len(ocr_observations) else None
+        image_signals.append(
+            ImageIdentitySignal(
+                image_id=img.image_id,
+                image_index=img.index,
+                barcodes=bc_codes,
+                brand=obs.brand if obs else "",
+                product_name=obs.product_name if obs else "",
+                variant=obs.variant if obs else "",
+                net_quantity=obs.net_quantity if obs else "",
+                ingredients_text=obs.ingredients_text if obs else "",
+                contains_text=obs.contains_text if obs else "",
+                panel_role=obs.panel_role if obs else "",
+            )
+        )
+
+    pre_mixed = IdentityResolver.check_cross_image_consistency(image_signals, user_barcode=user_bc)
+
+    # Stage 3B: Progressive name search when barcode lookup didn't produce a usable product (skip if mixed!)
     search_products: list[OffProduct] = []
     search_query = ""
     search_method = ""
     search_base_conf = 0.0
     search_failed_msg = ""
 
-    if barcode_product is None and adapter.client is not None:
+    if not pre_mixed.is_mixed and barcode_product is None and adapter.client is not None:
         if vision_guess and vision_guess.is_packaged_food and (vision_guess.brand or vision_guess.product_name):
             search_query = " ".join(p for p in (vision_guess.brand, vision_guess.product_name, vision_guess.variant) if p)
             search_method = "image_recognition"
@@ -424,11 +449,15 @@ async def orchestrate_packaged_processing(
         vision_guess=vision_guess,
         user_product_name=product_name,
         images=unique_images,
+        image_signals=image_signals,
+        user_barcode=user_bc,
     )
 
-    if identity.state.value == "CONFIRMED":
+    if identity.state == IdentityState.MIXED_PRODUCTS:
+        state.transition(ProcessingState.FAILED)
+    elif identity.state == IdentityState.CONFIRMED:
         state.transition(ProcessingState.IDENTITY_CONFIRMED)
-    elif identity.state.value == "AMBIGUOUS":
+    elif identity.state == IdentityState.AMBIGUOUS:
         state.transition(ProcessingState.IDENTITY_AMBIGUOUS)
     else:
         state.transition(ProcessingState.NEEDS_USER_INPUT)

@@ -57,50 +57,78 @@ HIDDEN_SOURCES = {
 }
 
 
+_BAKED_OR_STRUCTURAL_DISH = re.compile(
+    r"\b(croissant|bread|brioche|baguette|bun|roll|cake|pastry|muffin|biscuit|cookie|tart|pie|naan|roti|paratha|kulcha|pasta|noodle)\b",
+    re.I,
+)
+_CORE_BAKING_INGREDIENTS = {"butter", "milk", "cream", "wheat", "wheat flour", "flour", "whole wheat", "ghee", "egg", "eggs"}
+
+
+def _is_structural_finding(dish: str, evidence_items) -> bool:
+    if _BAKED_OR_STRUCTURAL_DISH.search(dish):
+        for ev in evidence_items or []:
+            ing = (getattr(ev, "ingredient", "") or "").lower()
+            if any(core in ing for core in _CORE_BAKING_INGREDIENTS):
+                return True
+    return False
+
+
 def staff_questions(result: AnalysisResult, dish: str, registered: bool) -> list[str]:
-    """Deterministic checklist of questions for the customer to ask restaurant staff."""
+    """Concise, prioritised checklist of questions for the customer to ask restaurant staff (max 5)."""
     dish = dish or "this dish"
-    qs: list[str] = []
+    present_structural: list[str] = []
+    present_modifiable: list[str] = []
+    cross_contact: list[str] = []
+    uncertain: list[tuple[str, str | None]] = []
+
     for a in result.your_allergens:
-        name = a.name if not a.is_custom else a.name
-        lower = name.lower()
+        lower = a.name.lower()
         if a.outcome == Outcome.PRESENT:
-            qs.append(f"{dish} appears to contain {lower}. Can it be prepared without it, and would anything else change?")
+            if _is_structural_finding(dish, a.evidence):
+                present_structural.append(lower)
+            else:
+                present_modifiable.append(lower)
         elif a.outcome == Outcome.POSSIBLE_CROSS_CONTACT:
-            qs.append(
-                f"How do you prevent cross-contact with {lower} for {dish} "
-                "(shared fryers, grills, surfaces, utensils)?"
-            )
+            cross_contact.append(lower)
+        elif a.outcome == Outcome.UNKNOWN:
+            uncertain.append((lower, HIDDEN_SOURCES.get(a.code)))
+
+    qs: list[str] = []
+    if present_structural:
+        names = ", ".join(present_structural)
+        qs.append(
+            f"{dish} contains {names} as core ingredients and typically cannot be modified. "
+            f"Ask staff if a separate {names}-free item is available."
+        )
+    if present_modifiable:
+        names = ", ".join(present_modifiable)
+        qs.append(
+            f"{dish} appears to contain {names}. Can it be prepared without it, and would anything else change?"
+        )
+    if cross_contact:
+        names = ", ".join(cross_contact)
+        qs.append(
+            f"How do you prevent cross-contact with {names} for {dish} (shared ovens, fryers, surfaces, or utensils)?"
+        )
+    if uncertain:
+        if len(uncertain) <= 2:
+            for lower, hidden in uncertain:
+                qs.append(
+                    f"Does {dish} contain {lower}"
+                    + (f" (for example {hidden})" if hidden else "")
+                    + ", including in glazes, sauces, oils, or garnishes?"
+                )
         else:
-            hidden = HIDDEN_SOURCES.get(a.code)
+            names = ", ".join(u[0] for u in uncertain)
             qs.append(
-                f"Does {dish} contain {lower}"
-                + (f", for example {hidden}" if hidden else "")
-                + ", including in sauces, marinades, oils or garnishes?"
+                f"Ask staff to confirm the full ingredient list for {names}, including hidden sources in glazes, fillings, oils, or sauces."
             )
     if registered:
-        qs.append("Has the recipe or any supplier changed recently?")
+        qs.append("Confirm the recipe and any suppliers have not changed recently.")
     else:
-        qs.append("Do you have an allergen menu or ingredient list for this dish that I can see?")
-    qs.append("Can you tell the kitchen about my allergies when the order is placed?")
-
-    # Optional OpenRouter contextual enrichment (never replaces deterministic questions or invents ingredients)
-    ctx_payload = json.dumps(
-        {
-            "registered": registered,
-            "overall_outcome": result.overall_label,
-            "allergens": [{"name": a.name, "outcome": a.outcome_label, "reasons": a.reasons[:2]} for a in result.your_allergens],
-            "limitations": result.limitations[:3],
-        }
-    )
-    extra = llm_service.generate_staff_questions(ctx_payload, dish)
-    if extra:
-        existing_low = {q.lower() for q in qs}
-        for q in extra:
-            if q.lower() not in existing_low:
-                qs.append(q)
-                existing_low.add(q.lower())
-    return qs
+        qs.append("Ask to see the allergen menu or ingredient list for this dish.")
+    qs.append("Inform the kitchen about your allergies when the order is placed.")
+    return qs[:5]
 
 
 _INGREDIENT_TEXT = re.compile(r"^[a-z0-9][a-z0-9 ,'()&/%.+-]{0,79}$")

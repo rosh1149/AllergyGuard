@@ -212,10 +212,12 @@ def prepare_for_ocr(img: Image.Image) -> Image.Image:
     if abs(angle) >= 0.5:
         gray = gray.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=255)
     # Tesseract works best with text around 30px tall; upscale small images.
-    if max(gray.size) < 1600:
-        factor = 1600 / max(gray.size)
+    if max(gray.size) < 1800:
+        factor = 1800 / max(gray.size)
         gray = gray.resize((int(gray.width * factor), int(gray.height * factor)), Image.Resampling.LANCZOS)
-    return ImageOps.autocontrast(gray, cutoff=1)
+    gray = ImageOps.autocontrast(gray, cutoff=1)
+    # Light unsharp mask sharpens small-print label text without binarization artifacts.
+    return gray.filter(ImageFilter.UnsharpMask(radius=1.2, percent=120, threshold=3))
 
 
 def to_jpeg_bytes(img: Image.Image, max_side: int = 1568) -> bytes:

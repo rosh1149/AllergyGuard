@@ -108,6 +108,9 @@ class ConnectionManager:
             "payload": event.payload,
             "created_at": event.created_at.isoformat() if event.created_at else None,
         }
+        from app.core.redis_state import redis_publish
+
+        redis_publish("ws:events", {"rooms": sorted(rooms), "message": message})
         async with self._lock:
             targets = [c.websocket for c in self._connections.values() if c.rooms & rooms]
         dead: list[WebSocket] = []

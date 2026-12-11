@@ -1,4 +1,4 @@
-"""Manufacturer pages and web search (Stage 3).
+"""Manufacturer pages and zero-budget SearXNG web search (Stage 3).
 
 Rules that keep external pages from being over-trusted:
 - A page counts as MANUFACTURER evidence only on a domain an administrator approved for that brand.
@@ -7,20 +7,26 @@ Rules that keep external pages from being over-trusted:
   or the brand appears and the page title is a close match for the product name with the same variant.
 - Page text is data. It is parsed with fixed rules (no model reads it), so text such as "ignore
   previous instructions" can only ever be an unrecognised ingredient.
+- SSRF protection: all fetched web URLs must be public http(s) endpoints; private/loopback/link-local
+  IPs and unsafe redirects are rejected before connecting.
 """
 
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
+import socket
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from app.core.cache import MISSING, TTLCache
 from app.core.config import get_settings
 from app.core.similarity import name_similarity
 from app.engine.types import EvidenceSource, SourceType
@@ -35,6 +41,8 @@ VARIANT_WORDS = {
     "strawberry", "orange", "lemon", "honey", "nut", "nuts", "peanut", "almond", "hazelnut", "coconut", "cheese",
     "cheddar", "sour", "cream", "onion", "garlic", "chilli", "chili", "masala", "mint", "caramel", "toffee",
 }
+
+_SEARCH_CACHE = TTLCache("searxng_search", max_items=1000)
 
 
 @dataclass
@@ -95,14 +103,71 @@ def html_to_text(html: str) -> tuple[str, str]:
     return " ".join("".join(p.title).split()), text
 
 
+def _is_forbidden_ip(ip_str: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return True
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def validate_public_http_url(url: str) -> str:
+    """Validate that url is a public http(s) URL (SSRF guard)."""
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise AdapterError(AdapterStatus.malformed, "Only public http(s) URLs are allowed.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "127.0.0.1", "::1") or host.endswith((".local", ".internal", ".localhost")):
+        raise AdapterError(AdapterStatus.malformed, "Refusing internal or loopback host.")
+
+    # Direct IP literal check
+    try:
+        ipaddress.ip_address(host)
+        if _is_forbidden_ip(host):
+            raise AdapterError(AdapterStatus.malformed, "Refusing private or reserved IP address.")
+        return url
+    except ValueError:
+        pass
+
+    # DNS resolution check (skip only when MockTransport / unit tests use synthetic .example/.test domains)
+    if host.endswith((".example", ".test", ".invalid")):
+        return url
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return url
+    for info in infos:
+        addr = info[4][0]
+        if _is_forbidden_ip(addr):
+            raise AdapterError(AdapterStatus.malformed, f"Host {host} resolves to a non-public IP.")
+    return url
+
+
 def fetch_page(client: httpx.Client, url: str) -> Page:
     s = get_settings()
-    if urlparse(url).scheme not in ("http", "https"):
-        raise AdapterError(AdapterStatus.malformed, "Only http(s) pages are fetched.")
-    try:
-        r = client.get(url, follow_redirects=True, timeout=s.web_timeout_seconds)
-    except httpx.HTTPError as e:
-        raise AdapterError(AdapterStatus.unavailable, f"{type(e).__name__}") from e
+    current_url = validate_public_http_url(url)
+    deadline = time.monotonic() + max(1.0, float(s.web_timeout_seconds))
+    r: httpx.Response | None = None
+    for _ in range(4):  # up to 3 validated redirects within total deadline
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AdapterError(AdapterStatus.unavailable, "Total request deadline exceeded")
+        try:
+            r = client.get(current_url, follow_redirects=False, timeout=remaining)
+        except httpx.HTTPError as e:
+            raise AdapterError(AdapterStatus.unavailable, f"{type(e).__name__}") from e
+        if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
+            current_url = validate_public_http_url(urljoin(current_url, r.headers["location"]))
+            continue
+        break
+    assert r is not None
     if r.status_code == 429:
         raise AdapterError(AdapterStatus.rate_limited, "HTTP 429")
     if r.status_code == 404:
@@ -167,6 +232,39 @@ def domain_approved(url: str, sites: list[tuple[str, str]], brand: str) -> bool:
     return any(b == brand.lower() and (host == d or host.endswith("." + d)) for b, d in sites)
 
 
+_SOCIAL_VIDEO_DOMAINS = (
+    "youtube.com", "youtu.be", "facebook.com", "instagram.com",
+    "pinterest.com", "tiktok.com", "twitter.com", "x.com",
+)
+_RETAILER_DOMAINS = (
+    "amazon.", "flipkart.", "bigbasket.", "blinkit.", "zepto.",
+    "jiomart.", "dmart.", "walmart.", "tesco.", "openfoodfacts.",
+)
+_RECIPE_DOMAINS = (
+    "hebbarskitchen.", "vegrecipesofindia.", "allrecipes.",
+    "tarladalal.", "archanaskitchen.", "foodnetwork.", "bbcgoodfood.",
+)
+
+
+def classify_source_domain(url: str, brand: str, sites: list[tuple[str, str]]) -> str:
+    """Classify candidate URL for packaged-food evidence ranking."""
+    parsed = urlparse(url)
+    host = parsed.netloc.lower().removeprefix("www.")
+    path = parsed.path.lower()
+    if any(host == d or host.endswith("." + d) for d in _SOCIAL_VIDEO_DOMAINS):
+        return "social_video"
+    if domain_approved(url, sites, brand):
+        return "official_manufacturer"
+    brand_slug = re.sub(r"[^a-z0-9]", "", (brand or "").lower())
+    if len(brand_slug) >= 3 and brand_slug in host.replace("-", ""):
+        return "official_manufacturer"
+    if any(d in host for d in _RECIPE_DOMAINS) or "/recipe" in path or "-recipe" in path:
+        return "recipe_blog"
+    if any(d in host for d in _RETAILER_DOMAINS):
+        return "retailer"
+    return "other"
+
+
 @register
 class ManufacturerPageAdapter(SourceAdapter):
     name = "manufacturer_pages"
@@ -197,40 +295,77 @@ class ManufacturerPageAdapter(SourceAdapter):
 
 
 class SearchProvider:
-    """Returns [(url, title)] for a query. Implementations need an API key."""
+    """Returns [(url, title)] for a query."""
 
     def search(self, client: httpx.Client, query: str) -> list[tuple[str, str]]:
         raise NotImplementedError
 
 
-class BraveSearch(SearchProvider):
-    URL = "https://api.search.brave.com/res/v1/web/search"
+class SearxngSearch(SearchProvider):
+    """Self-hosted zero-budget SearXNG JSON API search provider."""
 
-    def __init__(self, key: str):
-        self.key = key
+    def __init__(self, base_url: str, cache: TTLCache | None = _SEARCH_CACHE):
+        self.base_url = base_url.strip().rstrip("/")
+        self.cache = cache
 
-    def search(self, client, query):
+    def search(self, client: httpx.Client, query: str) -> list[tuple[str, str]]:
+        s = get_settings()
+        q = " ".join(query.strip().split())
+        if not q:
+            return []
+        cache_key = (self.base_url, q.lower())
+        if self.cache is not None:
+            hit = self.cache.get(cache_key)
+            if hit is not MISSING:
+                return list(hit)
+
         try:
-            r = client.get(self.URL, params={"q": query, "count": 5},
-                           headers={"X-Subscription-Token": self.key, "Accept": "application/json"},
-                           timeout=get_settings().web_timeout_seconds)
+            r = client.get(
+                f"{self.base_url}/search",
+                params={"q": q, "format": "json"},
+                headers={"Accept": "application/json"},
+                timeout=s.web_search_timeout,
+            )
         except httpx.HTTPError as e:
             raise AdapterError(AdapterStatus.unavailable, type(e).__name__) from e
+
         if r.status_code == 429:
             raise AdapterError(AdapterStatus.rate_limited, "HTTP 429")
         if r.status_code >= 400:
             raise AdapterError(AdapterStatus.unavailable, f"HTTP {r.status_code}")
+
         try:
-            results = r.json()["web"]["results"]
-            return [(x["url"], x.get("title", "")) for x in results if x.get("url")]
+            payload = r.json()
+            results = payload["results"]
+            if not isinstance(results, list):
+                raise TypeError("results must be a list")
         except (ValueError, KeyError, TypeError) as e:
-            raise AdapterError(AdapterStatus.malformed, "Unexpected search response") from e
+            raise AdapterError(AdapterStatus.malformed, "Unexpected SearXNG JSON response") from e
+
+        seen: set[str] = set()
+        out: list[tuple[str, str]] = []
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            url = (item.get("url") or "").strip()
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            out.append((url, (item.get("title") or "").strip()))
+            if len(out) >= s.web_search_max_results:
+                break
+
+        if self.cache is not None:
+            self.cache.set(cache_key, out, ttl_seconds=s.web_search_cache_ttl_seconds)
+        return out
 
 
 def search_provider() -> SearchProvider | None:
     s = get_settings()
-    if s.web_search_provider == "brave" and s.web_search_api_key:
-        return BraveSearch(s.web_search_api_key)
+    if not s.web_search_enabled:
+        return None
+    if s.web_search_provider.strip().lower() == "searxng" and s.searxng_base_url.strip():
+        return SearxngSearch(s.searxng_base_url)
     return None
 
 
@@ -239,7 +374,7 @@ class WebSearchAdapter(SourceAdapter):
     name = "web_search"
     remote = True
     source_type = SourceType.web_page
-    description = "Web search for the product's ingredient list; approved manufacturer domains count as manufacturer evidence, other pages as unverified candidates."
+    description = "Zero-budget SearXNG search for the product's ingredient list; approved manufacturer domains count as manufacturer evidence, other pages as unverified candidates."
 
     def __init__(self, client: httpx.Client | None, provider: SearchProvider | None, sites: list[tuple[str, str, str]],
                  max_pages: int = 3):
@@ -250,10 +385,27 @@ class WebSearchAdapter(SourceAdapter):
         def go():
             if self.client is None or self.provider is None:
                 return AdapterStatus.skipped, [], None, "Web search is not configured."
-            query = f"{product.label} ingredients"
-            results = self.provider.search(self.client, query)
+            parts = [product.label]
+            if product.barcode:
+                parts.append(product.barcode)
+            parts.append("ingredients allergen")
+            query = " ".join(p for p in parts if p).strip()
+            raw_results = self.provider.search(self.client, query)
+
+            # Filter out social/video & recipe blogs for packaged food, then prioritize official manufacturer > retailer > other
+            rank_order = {"official_manufacturer": 0, "retailer": 1, "other": 2}
+            filtered = [
+                (url, title, classify_source_domain(url, product.brand, self.sites))
+                for url, title in raw_results
+            ]
+            usable = [
+                (url, title, kind)
+                for url, title, kind in filtered
+                if kind in rank_order
+            ]
+            ordered = sorted(usable, key=lambda item: rank_order[item[2]])
             sources, rejected = [], []
-            for url, _ in results[: self.max_pages]:
+            for url, _title, _kind in ordered[: self.max_pages]:
                 try:
                     page = fetch_page(self.client, url)
                 except AdapterError as e:

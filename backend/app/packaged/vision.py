@@ -76,6 +76,20 @@ class LocalHttpVisionProvider:
     def is_available(self) -> bool:
         return bool(self.base_url)
 
+    def health_check(self) -> bool:
+        if not self.is_available():
+            return False
+        base = self.base_url.removesuffix("/v1/chat/completions").removesuffix("/chat/completions")
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                r = client.get(f"{base}/health")
+                if r.status_code < 400:
+                    return True
+                r2 = client.get(f"{base}/v1/models")
+                return r2.status_code < 400
+        except httpx.HTTPError:
+            return False
+
     def identify_packaged(self, images: list[Any]) -> ProductGuess | None:
         if not images or not self.is_available():
             return None

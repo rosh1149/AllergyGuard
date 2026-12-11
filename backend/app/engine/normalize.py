@@ -49,7 +49,7 @@ OCR_CONFUSIONS = [
 
 _HEADERS = [re.compile(p) for p in HEADER_PATTERNS]
 _INGREDIENTS_PREFIX = re.compile(r"^\s*(ingredients?|ingr\.?|zutaten|ingrédients)\s*[:\-]\s*", re.I)
-_NOISE = re.compile(r"[®™©*•·|~_^#@$]+")
+_NOISE = re.compile(r"[®™©*•·|~_^#@$=°]+")
 _PERCENT = re.compile(r"\b\d+(?:[.,]\d+)?\s*%")
 _ENUMBER = re.compile(r"\be[\s\-]?(\d{3,4}[a-z]?)\b")
 _WORD = re.compile(r"[a-z0-9]+")
@@ -341,6 +341,19 @@ def normalize_item(kb: KnowledgeBase, original: str, role: str, parent: str | No
     spelled = apply_spelling(text)
     method = "spelling" if spelled != text else "exact"
     corrections = [f"'{text}' normalized to '{spelled}' (spelling)"] if spelled != text else []
+    if not re.search(r"[a-z0-9]{3,}", spelled) or not re.search(r"[a-z]", spelled):
+        res_empty = _resolve(kb, spelled)
+        return NormalizedIngredient(
+            original,
+            spelled,
+            role,
+            parent,
+            "none",
+            0.0,
+            res_empty,
+            corrections,
+            unresolved_reasons=["unreadable or non-ingredient fragment"],
+        )
     res = _resolve(kb, spelled)
     if res.status != "unresolved":
         if ocr:
@@ -357,6 +370,10 @@ def normalize_item(kb: KnowledgeBase, original: str, role: str, parent: str | No
 
     attempts: list[tuple[str, str, list[str], float]] = []
     if ocr:
+        m_bullet = re.match(r"^(?:[0-9]|z|l|i)\s+([a-z]{4,}.*)$", spelled)
+        if m_bullet:
+            stripped = apply_spelling(m_bullet.group(1).strip())
+            attempts.append((stripped, "ocr_correction", [f"'{spelled}' read as '{stripped}' (stripped OCR bullet)"], CONFIDENCE["ocr_correction"]))
         fixed, notes = ocr_correct(kb, spelled)
         if fixed != spelled:
             attempts.append((apply_spelling(fixed), "ocr_correction", notes, CONFIDENCE["ocr_correction"]))

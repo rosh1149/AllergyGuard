@@ -199,24 +199,35 @@ def extract_entities(text: str, kb: KnowledgeBase | None = None) -> NerResult:
         end = chunk_match.end() - trail_ws
         if start >= end:
             continue
-        span = text[start:end].strip(" .:-")
+        span = text[start:end].strip(" .:-=°•·|")
         if not span or len(span) < 2:
             continue
         # Strip leading "ingredients:" / "contains:" prefix from span offset if present
-        prefix_m = re.match(r"^(?:ingredients?|contains?|may\s+contain(?:\s+traces\s+of)?)\s*[:\-]\s*", span, re.I)
+        prefix_m = re.match(r"^(?:ingredients?|contains?|may\s+contain(?:\s+traces\s+of)?|allergens?)\s*[:\-]?\s*", span, re.I)
         if prefix_m:
             start += prefix_m.end()
             span = span[prefix_m.end() :].strip()
-        if not span or _overlaps(occupied, start, end):
+        if not span or not re.search(r"[a-zA-Z]{3,}|e\d{3,4}[a-z]?", span) or _overlaps(occupied, start, end):
             continue
 
         norm = re.sub(r"\s+", " ", span.lower())
+        bullet_stripped = False
+        m_bullet = re.match(r"^(?:[0-9]|z|l|i)\s+([a-z]{4,}.*)$", norm)
+        if m_bullet:
+            norm = m_bullet.group(1).strip()
+            bullet_stripped = True
+        from app.engine.normalize import apply_spelling
+        norm = apply_spelling(norm)
+
         res = kb.resolve_item(norm) if kb is not None else None
-        if res and res.status in ("allergen_linked", "possible_allergen"):
-            codes = {t.allergen_code for t in res.terms} | {p.allergen_code for _, p in res.paths}
+        if res and res.status == "allergen_linked":
+            definite_codes = {t.allergen_code for t in res.terms} | {
+                p.allergen_code for _, p in res.paths if p.certainty == "definite"
+            }
             slug = res.concepts[0].slug if res.concepts else None
             foodon_id = kb.concepts[slug].foodon_id if kb and slug and slug in kb.concepts else None
-            label = "DERIVATIVE" if res.paths else "ALLERGEN_TERM"
+            label = "ALLERGEN_TERM" if (res.terms or any(len(p.nodes) <= 1 for _, p in res.paths)) else "DERIVATIVE"
+            conf = 0.85 if bullet_stripped else (0.98 if res.terms else 0.92)
             add_entity(
                 IngredientEntity(
                     text=span,
@@ -225,8 +236,27 @@ def extract_entities(text: str, kb: KnowledgeBase | None = None) -> NerResult:
                     start=start,
                     end=start + len(span),
                     method="kb_lexicon",
-                    confidence=1.0 if res.terms else 0.95,
-                    allergen_hint=sorted(codes)[0] if codes else None,
+                    confidence=conf,
+                    allergen_hint=", ".join(sorted(definite_codes)) if definite_codes else None,
+                    concept_slug=slug,
+                    foodon_id=foodon_id,
+                )
+            )
+        elif res and res.status in ("possible_allergen", "ambiguous_source"):
+            slug = res.concepts[0].slug if res.concepts else None
+            foodon_id = kb.concepts[slug].foodon_id if kb and slug and slug in kb.concepts else None
+            ctype = kb.concepts[slug].concept_type if kb and slug and slug in kb.concepts else ""
+            label = "ADDITIVE" if ctype == "additive" else "AMBIGUOUS"
+            add_entity(
+                IngredientEntity(
+                    text=span,
+                    normalized=norm,
+                    label=label,
+                    start=start,
+                    end=start + len(span),
+                    method="kb_lexicon",
+                    confidence=0.65,
+                    allergen_hint=None,
                     concept_slug=slug,
                     foodon_id=foodon_id,
                 )
@@ -242,7 +272,7 @@ def extract_entities(text: str, kb: KnowledgeBase | None = None) -> NerResult:
                     start=start,
                     end=start + len(span),
                     method="kb_lexicon" if res and res.status != "unresolved" else "pattern_rule",
-                    confidence=1.0 if res and res.status != "unresolved" else 0.75,
+                    confidence=(0.85 if bullet_stripped else 0.98) if res and res.status != "unresolved" else 0.50,
                     concept_slug=slug,
                     foodon_id=foodon_id,
                 )

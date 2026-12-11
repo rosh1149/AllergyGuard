@@ -28,11 +28,20 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "openrouter/free"
     openrouter_vision_model: str = ""
-    openrouter_timeout_seconds: float = 20.0
+    openrouter_timeout_seconds: float = 12.0
+    openrouter_explanation_timeout_seconds: float = 4.0
+    openrouter_ocr_timeout_seconds: float = 6.0
+    openrouter_vision_timeout_seconds: float = 12.0
     openrouter_max_input_chars: int = 8000
     openrouter_rate_limit_per_minute: int = 15
+    openrouter_breaker_threshold: int = 3
+    openrouter_breaker_cooldown_seconds: int = 60
     openrouter_site_url: str = ""
     openrouter_app_name: str = "AllergyGuard"
+    openrouter_daily_limit: int = 45  # buffer below OpenRouter's 50 RPD free-tier cap
+    openrouter_free_only: bool = True
+    ocr_ai_confidence_threshold: float = 0.30
+    use_llm_explanations_by_default: bool = False
 
     # Knowledge base changes need a second person to approve (four-eyes). Set false only for a
     # single-administrator deployment.
@@ -77,11 +86,26 @@ class Settings(BaseSettings):
     login_lockout_minutes: int = 15
     product_record_max_age_days: int = 1095
 
+    # Application-level rate limiting & trusted proxy handling
+    rate_limit_enabled: bool = True
+    rate_limit_analysis_per_minute: int = 30
+    rate_limit_heavy_per_minute: int = 12
+    rate_limit_lookup_per_minute: int = 60
+    trusted_proxy_ips: str = ""
+
+    # Optional Redis shared state (leave empty for single-worker in-process mode)
+    redis_url: str = ""
+    redis_key_prefix: str = "ag:"
+
     # External product pages (Stage 3). Manufacturer pages are fetched only from approved domains.
-    # Web search is off unless a provider and key are set (provider: "brave").
+    # Zero-budget web discovery uses self-hosted SearXNG (no paid API key required).
     manufacturer_pages_enabled: bool = True
-    web_search_provider: str = ""
-    web_search_api_key: str = ""
+    web_search_enabled: bool = True
+    web_search_provider: str = "searxng"  # "searxng" | "disabled" | ""
+    searxng_base_url: str = ""  # e.g. http://searxng:8080 or http://localhost:8888
+    web_search_timeout: float = 8.0
+    web_search_max_results: int = 8
+    web_search_cache_ttl_seconds: int = 3600
     web_page_max_bytes: int = 1_000_000
     web_timeout_seconds: float = 8.0
 

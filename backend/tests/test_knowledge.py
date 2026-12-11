@@ -178,7 +178,7 @@ def test_resolve_and_regulatory_endpoints(client):
     r = client.post("/api/knowledge/resolve", headers=h, json={"text": "sodium caseinate, cocoa butter, konjac"}).json()
     assert [x["status"] for x in r] == ["allergen_linked", "no_known_allergen", "unresolved"]
     regs = {x["jurisdiction"]: x for x in client.get("/api/knowledge/regulatory", headers=h).json()}
-    assert regs["IN"]["status"] == "unverified" and regs["EU"]["status"] == "curated"
+    assert regs["IN"]["status"] == "curated" and regs["EU"]["status"] == "curated"
 
 
 def test_admin_only(client):

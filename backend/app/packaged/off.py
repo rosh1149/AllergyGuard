@@ -102,6 +102,19 @@ def _timestamp(value) -> datetime | None:
 # Shared cache for the production client. Product records change rarely; "not found" is cached
 # briefly so a newly added product shows up soon. Failures are never cached.
 OFF_CACHE = TTLCache("open_food_facts", max_items=5000)
+_SHARED_OFF_HTTP: httpx.Client | None = None
+
+
+def _shared_off_http() -> httpx.Client:
+    global _SHARED_OFF_HTTP
+    s = get_settings()
+    if _SHARED_OFF_HTTP is None or _SHARED_OFF_HTTP.is_closed:
+        _SHARED_OFF_HTTP = httpx.Client(
+            timeout=s.off_timeout_seconds,
+            headers={"User-Agent": s.off_user_agent},
+            limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+        )
+    return _SHARED_OFF_HTTP
 
 
 class OpenFoodFactsClient:
@@ -109,9 +122,7 @@ class OpenFoodFactsClient:
         s = get_settings()
         self.cache = cache
         self.base_url = s.off_base_url.rstrip("/")
-        self.http = http or httpx.Client(
-            timeout=s.off_timeout_seconds, headers={"User-Agent": s.off_user_agent}
-        )
+        self.http = http or _shared_off_http()
 
     def _get(self, path: str, params: dict) -> dict:
         try:

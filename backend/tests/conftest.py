@@ -34,8 +34,10 @@ def reset_database(eng=engine) -> None:
 @pytest.fixture(autouse=True)
 def _fresh_circuit_breakers():
     """A source failing in one test must not leave its circuit open for the next."""
+    from app.core.rate_limit import reset_rate_limits
     from app.sources.base import reset_breakers
     reset_breakers()
+    reset_rate_limits()
     yield
 
 

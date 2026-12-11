@@ -252,11 +252,11 @@ def test_staff_questions_vision_and_public_recipe_fallbacks(monkeypatch):
     dg = identify_dish([img], ["Dal Tadka"])
     assert dg is not None and dg.menu_choice == "Dal Tadka"
 
-    # Without Brave search key, discover_public_recipe never fabricates URLs
+    # Without SearXNG configured, discover_public_recipe never fabricates URLs
     settings = get_settings()
     monkeypatch.setattr(settings, "openrouter_api_key", "sk-or-v1-test-key")
     monkeypatch.setattr(settings, "web_search_provider", "")
-    monkeypatch.setattr(settings, "web_search_api_key", "")
+    monkeypatch.setattr(settings, "searxng_base_url", "")
     svc = OpenRouterService()
     monkeypatch.setattr(
         svc,

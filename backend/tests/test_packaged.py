@@ -133,11 +133,14 @@ def test_gtin_validation():
 
 
 def test_ingredient_section_extraction():
-    s = extract_ingredient_section(
-        "ACME\nIngredients: rice, salt.\nAllergy advice: may contain milk.\nStore in a cool dry place."
-    )
+    from app.packaged.ocr import extract_structured_fields
+
+    raw = "ACME\nIngredients: rice, salt.\nAllergy advice: may contain milk.\nStore in a cool dry place."
+    s = extract_ingredient_section(raw)
+    fields = extract_structured_fields(raw, found_heading=s.found_heading)
     assert s.found_heading
-    assert "rice, salt" in s.ingredients_text and "may contain milk" in s.ingredients_text
+    assert "rice, salt" in s.ingredients_text
+    assert "milk" in str(fields.get("may_contain_text", "")).lower()
     assert "store" not in s.ingredients_text.lower()
     no_heading = extract_ingredient_section("Milk chocolate bar")
     assert no_heading and not no_heading.found_heading

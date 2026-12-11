@@ -5,7 +5,7 @@ from app.core import throttle
 from app.core.observability import log_event
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import User, UserRole
-from app.schemas.auth import CustomerRegister, LoginIn, RestaurantRegister, TokenOut, UserOut
+from app.schemas.auth import CustomerRegister, LoginIn, PasswordChangeIn, RestaurantRegister, TokenOut, UserOut
 from app.services.users import (
     create_restaurant_owner,
     email_taken,
@@ -18,7 +18,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _token(user: User) -> TokenOut:
-    return TokenOut(access_token=create_access_token(user.id, user.role.value), user=user_out(user))
+    return TokenOut(
+        access_token=create_access_token(user.id, user.role.value, user.token_version),
+        user=user_out(user),
+    )
 
 
 @router.post("/register/customer", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
@@ -72,3 +75,24 @@ def login(data: LoginIn, db: DB, request: Request) -> TokenOut:
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser) -> UserOut:
     return user_out(user)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(user: CurrentUser, db: DB) -> None:
+    """Revoke all active JWT sessions for the current user by bumping token_version."""
+    user.token_version += 1
+    db.commit()
+    log_event("auth.logout", role=user.role.value)
+
+
+@router.post("/change-password", response_model=TokenOut)
+def change_password(data: PasswordChangeIn, user: CurrentUser, db: DB) -> TokenOut:
+    """Change password, invalidate all prior tokens, and issue a fresh token for this session."""
+    if not verify_password(data.current_password, user.password_hash):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Current password is incorrect.")
+    user.password_hash = hash_password(data.new_password)
+    user.token_version += 1
+    db.commit()
+    db.refresh(user)
+    log_event("auth.password_changed", role=user.role.value)
+    return _token(user)

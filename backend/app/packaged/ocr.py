@@ -62,12 +62,19 @@ def run_ocr(img: Image.Image) -> OcrResult:
 
 # Tolerates common OCR misreads of the first letter ("{NGREDIENTS", "lNGREDIENTS", "|ngredients").
 _START = re.compile(r"(?:\b|(?<=[\s{(\[|]))[{(\[|il1]?(ngredients?|ngred[il1]ents?)\b\s*[:.;-]?|\bingr\.\s*", re.I)
-# Things that follow the ingredient statement on a label.
+# Things that follow the ingredient statement on a label (including allergen declarations so they
+# are parsed into their own structured fields rather than leaking into ingredients_text).
 _END = re.compile(
-    r"\b(nutrition(al)?\s+(information|facts|values?)|typical\s+values|per\s+100\s*g|energy\s*[:\d]|"
-    r"storage|store\s+in|keep\s+(refrigerated|in\s+a)|best\s+before|use\s+by|net\s+(wt|weight)|"
-    r"manufactured\s+by|distributed\s+by|produced\s+by|packed\s+by|serving\s+suggestion|"
-    r"directions|preparation|cooking\s+instructions)\b",
+    r"(?:^|[\s.=•·|]+)(?:"
+    r"contains\s*[:\-]|allergens?\s*[:\-]|allergen\s+(?:advice|information|declaration)\b\s*[:\-]?|"
+    r"allergy\s+(?:advice|information)\b\s*[:\-]?|"
+    r"may\s+contain(?:\s+traces\s+of)?\b|processed\s+in\s+a\s+facility\b|made\s+on\s+shared\s+equipment\b|"
+    r"produced\s+in\s+a\s+factory\b|"
+    r"nutrition(?:al)?\s+(?:information|facts|values?)\b|typical\s+values\b|per\s+100\s*g\b|energy\s*[:\d]|"
+    r"storage\b|store\s+in\b|keep\s+(?:refrigerated|in\s+a)\b|best\s+before\b|use\s+by\b|net\s+(?:wt|weight)\b|"
+    r"manufactured\s+by\b|distributed\s+by\b|produced\s+by\b|packed\s+by\b|marketed\s+by\b|serving\s+suggestion\b|"
+    r"directions\b|preparation\b|cooking\s+instructions\b"
+    r")",
     re.I,
 )
 _ALLERGY_ADVICE = re.compile(r"\ballergy\s+(advice|information)\s*[:\-]?", re.I)
@@ -84,15 +91,34 @@ class IngredientSection:
             self.ocr_artifacts_cleaned = []
 
 
+def _strip_ocr_fragment_noise(part: str, notes: list[str]) -> str:
+    """Remove stray OCR symbol/bullet prefixes from a single ingredient chunk without altering real terms."""
+    s = part.strip(" .=°•·|▪▫►◆■~_`^*")
+    if not s:
+        return ""
+    # Strip leading stray single-character/digit OCR bullet (e.g. "Z Stabilizer", "1 Natural Flavour")
+    m = re.match(r"^(?:[0-9]|z|l|i|\||=)\s+([a-zA-Z]{4,}.*)$", s, re.I)
+    if m:
+        s = m.group(1).strip()
+        if "removed stray OCR bullet prefix" not in notes:
+            notes.append("removed stray OCR bullet prefix")
+    # Discard pure OCR noise (fewer than 3 consecutive alpha chars and not an E-number like E322/E220)
+    if not re.search(r"[a-zA-Z]{3,}|\b[eE]\d{3,4}[a-zA-Z]?\b", s):
+        if "discarded unreadable OCR fragment" not in notes:
+            notes.append("discarded unreadable OCR fragment")
+        return ""
+    return s
+
+
 def clean_ocr_artifacts(text: str) -> tuple[str, list[str]]:
     """Clean common label OCR layout/symbol artifacts while keeping original words traceable."""
     notes: list[str] = []
     cleaned = text
-    # Bullet/pipe separators frequently misread from packaging bullets
-    if re.search(r"[•·▪▫►◆■|]", cleaned):
+    # Bullet/pipe/degree/equals separators frequently misread from packaging bullets or borders
+    if re.search(r"[•·▪▫►◆■|=°]", cleaned):
         cleaned = re.sub(r"\s*[•·▪▫►◆■]+\s*", ", ", cleaned)
-        cleaned = re.sub(r"\s*\|\s*", " ", cleaned)
-        notes.append("replaced OCR bullet/pipe separators")
+        cleaned = re.sub(r"\s*[|=°]+\s*", " ", cleaned)
+        notes.append("replaced OCR bullet/symbol separators")
     # Collapsed parenthesis spacing: "lecithin(soy)" -> "lecithin (soy)"
     if re.search(r"[a-zA-Z0-9]\(", cleaned):
         cleaned = re.sub(r"([a-zA-Z0-9])\(", r"\1 (", cleaned)
@@ -105,6 +131,9 @@ def clean_ocr_artifacts(text: str) -> tuple[str, list[str]]:
     if re.search(r"\bins[\s\-]?(\d{3,4}[a-z]?)\b", cleaned, re.I):
         cleaned = re.sub(r"\bins[\s\-]?(\d{3,4}[a-z]?)\b", r"E\1", cleaned, flags=re.I)
         notes.append("normalized INS additive codes to E-numbers")
+    # Clean per-comma fragment noise ("Z Stabilizer", "1 Natural Flavour", "° oa")
+    parts = [_strip_ocr_fragment_noise(p, notes) for p in re.split(r"\s*,\s*", cleaned)]
+    cleaned = ", ".join(p for p in parts if p)
     cleaned = re.sub(r",\s*,+", ", ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" .:;")
     return cleaned, notes
@@ -170,6 +199,7 @@ class OcrObservation:
     cropped_or_incomplete: bool = False
     psm_used: int = 6
     panel_role: str = PanelRole.UNKNOWN_REGION.value
+    ocr_artifacts_cleaned: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -208,8 +238,25 @@ def extract_structured_fields(text: str, found_heading: bool = False) -> dict[st
         }
 
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
-    # Heuristic: top non-ingredient lines often hold brand / product name / variant
-    top_lines = [ln for ln in lines[:4] if not _START.search(ln) and len(ln) >= 2]
+    # Heuristic: top non-ingredient lines often hold brand / product name / variant; skip noise & nutrition headers
+    def _plausible_label_line(ln: str) -> bool:
+        if not re.search(r"\b[a-zA-Z]{4,}\b", ln):
+            return False
+        compact = ln.replace(" ", "")
+        if not compact:
+            return False
+        alnum_ratio = sum(ch.isalnum() for ch in compact) / len(compact)
+        return alnum_ratio >= 0.65
+
+    top_lines = [
+        ln for ln in lines[:6]
+        if not _START.search(ln)
+        and not _CONTAINS_RE.search(ln)
+        and not _MAY_CONTAIN_RE.search(ln)
+        and not _NUTRITION_RE.search(ln)
+        and not _END.search(ln)
+        and _plausible_label_line(ln)
+    ]
     brand = top_lines[0][:80] if len(top_lines) >= 2 else ""
     product_name = top_lines[1][:120] if len(top_lines) >= 2 else (top_lines[0][:120] if top_lines else "")
     variant = ""
@@ -300,6 +347,8 @@ def run_ocr_with_provenance(
     # Safety policy: never treat non-ingredient panels (e.g. FRONT_OF_PACK "MILK CHOCOLATE",
     # NUTRITION_PANEL, or UNKNOWN_REGION without an Ingredients heading) as an ingredients list.
     verified_ing_text = section.ingredients_text if (section and role == PanelRole.INGREDIENTS_PANEL) else ""
+    cleaned_notes = tuple(section.ocr_artifacts_cleaned) if section else ()
+    discarded_unreadable = "discarded unreadable OCR fragment" in cleaned_notes
     return OcrObservation(
         image_id=image_id,
         image_index=image_index,
@@ -315,8 +364,9 @@ def run_ocr_with_provenance(
         may_contain_text=str(fields["may_contain_text"]),
         manufacturer=str(fields["manufacturer"]),
         found_heading=found_heading,
-        cropped_or_incomplete=bool(fields["cropped_or_incomplete"]),
+        cropped_or_incomplete=bool(fields["cropped_or_incomplete"]) or discarded_unreadable,
         panel_role=role.value,
+        ocr_artifacts_cleaned=cleaned_notes,
     )
 
 

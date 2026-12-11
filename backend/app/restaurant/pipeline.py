@@ -26,12 +26,14 @@ from app.models import (
     User,
     VerificationStatus,
 )
+from app.models.common import utcnow
 from app.packaged.images import LoadedImage
 from app.packaged.pipeline import Step
 from app.restaurant.fallback import RecipeSource, public_recipe_candidates, staff_questions
 from app.core.timing import StageTimer
 from app.restaurant.recipes import current_version, effective_from, scheduled_version
 from app.review.queue import ReviewFlag, queue_flags_later
+from app.sources.label import LabelTextAdapter
 from app.sources.restaurant import CustomerReportsAdapter, PublicRecipeAdapter, RestaurantRecordAdapter
 from app.restaurant.vision import identify_dish
 
@@ -118,6 +120,8 @@ def run_restaurant_pipeline(
     menu_item_id: int | None,
     images: list[LoadedImage],
     use_ai: bool = True,
+    known_ingredients: str = "",
+    staff_notes: str = "",
 ) -> RestaurantAnalysisOut:
     dish_name = " ".join(dish_name.split())
     steps: list[Step] = []
@@ -307,6 +311,23 @@ def run_restaurant_pipeline(
             ))
             if not dish_label:
                 limitations.append("No dish name was given or recognised.")
+
+    if known_ingredients.strip() or staff_notes.strip():
+        customer_label = LabelTextAdapter().convert(
+            known_ingredients.strip(),
+            staff_notes.strip(),
+            dish_label or "Menu description / staff note",
+            utcnow(),
+        )
+        for src in customer_label.sources:
+            src.name = f"Customer/staff-provided menu note ({dish_label or 'dish'})"
+            src.verification = "customer_provided_unverified"
+            src.used_for_absence = False
+            sources.append(src)
+        limitations.append(
+            "Includes customer- or staff-provided menu/ingredient notes; these are unverified and do not certify allergen absence."
+        )
+        steps.append(Step(name="customer_notes", status="done", detail="Included menu description / staff notes."))
 
     ctx = AnalysisContext(
         identity_confidence=identity_conf,

@@ -13,6 +13,7 @@ from app.engine.assess import assess
 from app.engine.explain import add_explanation
 from app.engine.knowledge import AllergenInfo, ConceptInfo, KnowledgeBase
 from app.core.background import submit
+from app.core.config import get_settings
 from app.core.observability import log_event
 from app.engine.types import AllergyProfile, AnalysisContext, AnalysisResult, EvidenceSource, StageRecord
 from app.models import (
@@ -196,12 +197,14 @@ def analyze_for_user(
     user: User,
     sources: list[EvidenceSource],
     ctx: AnalysisContext | None = None,
-    use_llm: bool = True,
+    use_llm: bool | None = None,
     record: AssessmentLink | None = None,
 ) -> AnalysisResult:
     """Entry point for pipelines: the user's saved allergy profile is always applied.
 
     With `record`, the assessment is stored in the customer's history (result.assessment_id)."""
+    if use_llm is None:
+        use_llm = get_settings().use_llm_explanations_by_default
     ctx = ctx or AnalysisContext()
     started = ctx.started if ctx.started is not None else time.perf_counter()
     result = assess(get_knowledge_base(db), sources, profile_for(user), ctx)

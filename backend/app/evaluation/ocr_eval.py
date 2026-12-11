@@ -16,17 +16,24 @@ items), and downstream allergen agreement (allergens linked from the OCR text vs
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import re
 import sys
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 from rapidfuzz.distance import Levenshtein
 
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+_FONT_CANDIDATES = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+    "C:/Windows/Fonts/segoeui.ttf",
+)
+FONT = next((p for p in _FONT_CANDIDATES if Path(p).exists()), _FONT_CANDIDATES[0])
 
 
 def _norm(t: str) -> str:
@@ -88,19 +95,31 @@ def evaluate_dir(d: Path) -> dict:
         if not ref:
             raise ValueError(f"Case {idx} ({c['image']}) is missing ground-truth 'reference' text.")
         img = load_image(img_path.read_bytes(), 20 * 1024 * 1024)
+        t0 = time.perf_counter()
         ocr = run_ocr(img.image)
         section = extract_ingredient_section(ocr.text) if ocr.text else None
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         hyp = section.ingredients_text if section else ""
         ri, hi = _items(kb, ref), _items(kb, hyp)
         truth = set(c.get("allergens") if "allergens" in c and c["allergens"] is not None else _allergens(kb, ref, False))
         got = _allergens(kb, hyp, True)
-        allergen_recall = round(len(truth & got) / len(truth), 4) if truth else None
+        tp = len(truth & got)
+        fn = len(truth - got)
+        fp = len(got - truth)
+        allergen_recall = round(tp / len(truth), 4) if truth else None
+        allergen_precision = round(tp / len(got), 4) if got else (1.0 if not truth else 0.0)
         row = {"image": c["image"], "conditions": c.get("conditions", []), "ocr_confidence": round(ocr.confidence, 3),
                "heading_found": bool(section and section.found_heading), "image_issues": img.issues,
+               "latency_ms": latency_ms,
+               "is_real_photo": bool(c.get("is_real_photo", False)),
+               "verified_by_human": bool(c.get("verified_by_human", False)),
                "cer": round(cer(ref, hyp), 4), "wer": round(wer(ref, hyp), 4),
                "item_precision": round(len(ri & hi) / len(hi), 4) if hi else 0.0,
                "item_recall": round(len(ri & hi) / len(ri), 4) if ri else 1.0,
+               "allergen_precision": allergen_precision,
                "allergen_recall": allergen_recall,
+               "false_negatives": fn,
+               "false_positives": fp,
                "allergens_missed": sorted(truth - got), "allergens_extra": sorted(got - truth)}
         rows.append(row)
         conf += confusions(ref, hyp)
@@ -110,10 +129,20 @@ def evaluate_dir(d: Path) -> dict:
     def agg(rs):
         n = len(rs)
         with_allergens = [r["allergen_recall"] for r in rs if r["allergen_recall"] is not None]
-        return {"photos": n, "cer": round(sum(r["cer"] for r in rs) / n, 4), "wer": round(sum(r["wer"] for r in rs) / n, 4),
+        lats = sorted(r["latency_ms"] for r in rs)
+        p95_lat = lats[min(len(lats) - 1, int(len(lats) * 0.95))] if lats else 0.0
+        return {"photos": n,
+                "real_photos": sum(1 for r in rs if r["is_real_photo"]),
+                "verified_photos": sum(1 for r in rs if r["verified_by_human"]),
+                "cer": round(sum(r["cer"] for r in rs) / n, 4), "wer": round(sum(r["wer"] for r in rs) / n, 4),
                 "item_precision": round(sum(r["item_precision"] for r in rs) / n, 4),
                 "item_recall": round(sum(r["item_recall"] for r in rs) / n, 4),
+                "allergen_precision": round(sum(r["allergen_precision"] for r in rs) / n, 4),
                 "allergen_recall": round(sum(with_allergens) / len(with_allergens), 4) if with_allergens else None,
+                "false_negatives": sum(r["false_negatives"] for r in rs),
+                "false_positives": sum(r["false_positives"] for r in rs),
+                "mean_latency_ms": round(sum(lats) / n, 2),
+                "p95_latency_ms": round(p95_lat, 2),
                 "photos_missing_an_allergen": sum(1 for r in rs if r["allergens_missed"])}
     return {"description": manifest.get("description", ""), "overall": agg(rows),
             "by_condition": {k: agg(v) for k, v in sorted(by_cond.items())},
@@ -121,6 +150,88 @@ def evaluate_dir(d: Path) -> dict:
 
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _dhash_hex(img_path: Path) -> str:
+    """Compute a 64-bit difference hash for near-duplicate detection."""
+    with Image.open(img_path) as im:
+        gray = im.convert("L").resize((9, 8), Image.Resampling.BILINEAR)
+        px = list(gray.getdata())
+    bits = 0
+    for row in range(8):
+        off = row * 9
+        for col in range(8):
+            if px[off + col] > px[off + col + 1]:
+                bits |= 1 << (row * 8 + col)
+    return f"{bits:016x}"
+
+
+def validate_manifest(d: Path) -> dict:
+    """Validate manifest schema, image files, provenance flags, and duplicate/near-duplicate hashes."""
+    manifest_path = d / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing manifest: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    cases = manifest.get("cases")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError(f"{manifest_path} must contain a non-empty 'cases' list.")
+
+    errors: list[str] = []
+    sha_seen: dict[str, str] = {}
+    dhash_seen: dict[str, str] = {}
+    exact_dups: list[tuple[str, str]] = []
+    near_dups: list[tuple[str, str]] = []
+    real_count = 0
+    synthetic_count = 0
+    verified_count = 0
+    provisional_count = 0
+
+    for idx, c in enumerate(cases, 1):
+        img_name = c.get("image")
+        if not img_name:
+            errors.append(f"Case {idx}: missing 'image' field.")
+            continue
+        img_path = d / img_name
+        if not img_path.is_file():
+            errors.append(f"Case {idx} ({img_name}): file not found.")
+            continue
+        if not (c.get("reference") or "").strip():
+            errors.append(f"Case {idx} ({img_name}): missing ground-truth 'reference' text.")
+
+        is_real = bool(c.get("is_real_photo", False))
+        if is_real:
+            real_count += 1
+        else:
+            synthetic_count += 1
+        if bool(c.get("verified_by_human", False)):
+            verified_count += 1
+        else:
+            provisional_count += 1
+
+        digest = hashlib.sha256(img_path.read_bytes()).hexdigest()
+        if digest in sha_seen:
+            exact_dups.append((sha_seen[digest], img_name))
+        else:
+            sha_seen[digest] = img_name
+
+        dh = _dhash_hex(img_path)
+        if dh in dhash_seen and dhash_seen[dh] != img_name:
+            near_dups.append((dhash_seen[dh], img_name))
+        else:
+            dhash_seen[dh] = img_name
+
+    return {
+        "total_cases": len(cases),
+        "real_photos": real_count,
+        "synthetic_or_fixture": synthetic_count,
+        "verified_by_human": verified_count,
+        "provisional_or_unverified": provisional_count,
+        "meets_50_real_target": real_count >= 50 and verified_count >= 50 and not errors,
+        "exact_duplicates": exact_dups,
+        "near_duplicates": near_dups,
+        "errors": errors,
+        "valid": len(errors) == 0 and len(exact_dups) == 0,
+    }
 
 
 def init_manifest(d: Path) -> Path:
@@ -134,7 +245,19 @@ def init_manifest(d: Path) -> Path:
     payload = {
         "description": "Real-world packaged food label photographs (fill in reference text and allergens before evaluating).",
         "cases": [
-            {"image": name, "reference": "", "allergens": [], "conditions": [], "notes": ""}
+            {
+                "image": name,
+                "reference": "",
+                "allergens": [],
+                "conditions": [],
+                "is_real_photo": True,
+                "source_url": "",
+                "product_id": "",
+                "license": "",
+                "provisional_annotation": True,
+                "verified_by_human": False,
+                "notes": "",
+            }
             for name in images
         ],
     }
@@ -200,9 +323,13 @@ def render(r: dict) -> str:
     o = r["overall"]
     al_rec = f"{o['allergen_recall']:.3f}" if o.get("allergen_recall") is not None else "n/a"
     lines = ["# OCR evaluation", "", r["description"], "",
-             f"{o['photos']} photos: mean CER {o['cer']:.3f}, mean WER {o['wer']:.3f}, "
+             f"{o['photos']} photos ({o.get('real_photos', 0)} real, {o.get('verified_photos', 0)} human-verified): "
+             f"mean CER {o['cer']:.3f}, mean WER {o['wer']:.3f}, "
              f"ingredient precision {o.get('item_precision', 0.0):.3f}, ingredient recall {o['item_recall']:.3f}, "
-             f"allergen recall {al_rec}, {o['photos_missing_an_allergen']} photo(s) where an allergen was missed.", "",
+             f"allergen precision {o.get('allergen_precision', 0.0):.3f}, allergen recall {al_rec}, "
+             f"FN {o.get('false_negatives', 0)}, FP {o.get('false_positives', 0)}, "
+             f"mean latency {o.get('mean_latency_ms', 0.0):.1f} ms (P95 {o.get('p95_latency_ms', 0.0):.1f} ms), "
+             f"{o['photos_missing_an_allergen']} photo(s) where an allergen was missed.", "",
              "| Condition | Photos | CER | WER | Ingredient precision | Ingredient recall | Allergen recall | Photos missing an allergen |",
              "|---|---|---|---|---|---|---|---|"]
     for k, v in r["by_condition"].items():
@@ -225,6 +352,7 @@ def main(argv=None) -> int:
     ap.add_argument("dir", type=Path)
     ap.add_argument("--generate", action="store_true")
     ap.add_argument("--init-manifest", action="store_true", help="Scaffold manifest.json from real photos in dir")
+    ap.add_argument("--validate", action="store_true", help="Validate manifest, provenance, and duplicate hashes")
     ap.add_argument("--report", type=Path)
     ap.add_argument("--json", type=Path, help="Optional path to write raw JSON metrics")
     a = ap.parse_args(argv)
@@ -236,6 +364,10 @@ def main(argv=None) -> int:
         out = init_manifest(a.dir)
         print(f"Created starter manifest at {out}")
         return 0
+    if a.validate:
+        report = validate_manifest(a.dir)
+        print(json.dumps(report, indent=2))
+        return 0 if report["valid"] else 1
     r = evaluate_dir(a.dir)
     text = render(r)
     if a.report:

@@ -39,9 +39,9 @@ MODIFIERS = {
 # slug: (name, [aliases], ambiguous_source)
 CONCEPTS: dict[str, tuple[str, list[str], bool]] = {
     # ---- milk ----
-    "milk": ("milk", ["milk", "cow milk", "cow's milk", "whole milk", "skimmed milk", "skim milk", "dairy", "milk fat"], False),
+    "milk": ("milk", ["milk", "cow milk", "cow's milk", "whole milk", "skimmed milk", "skim milk", "dairy", "milk fat", "anhydrous milk fat", "doodh"], False),
     "milk_protein": ("milk protein", ["milk protein", "milk proteins"], False),
-    "casein": ("casein", ["casein", "caseins"], False),
+    "casein": ("casein", ["casein", "caseins", "caseinate"], False),
     "sodium_caseinate": ("sodium caseinate", ["sodium caseinate"], False),
     "calcium_caseinate": ("calcium caseinate", ["calcium caseinate"], False),
     "whey": ("whey", ["whey"], False),
@@ -71,7 +71,7 @@ CONCEPTS: dict[str, tuple[str, list[str], bool]] = {
     "rice_milk": ("rice milk", ["rice milk"], False),
     # ---- egg ----
     "egg": ("egg", ["egg", "eggs", "whole egg", "hen egg", "chicken egg"], False),
-    "egg_white": ("egg white", ["egg white", "egg whites", "albumen", "egg albumin", "egg albumen"], False),
+    "egg_white": ("egg white", ["egg white", "egg whites", "albumen", "egg albumin", "egg albumen", "ovalbumin", "ovomucoid"], False),
     "egg_yolk": ("egg yolk", ["egg yolk", "egg yolks"], False),
     "egg_powder": ("egg powder", ["egg powder", "dried egg", "powdered egg"], False),
     "lysozyme": ("lysozyme", ["lysozyme"], False),
@@ -104,7 +104,7 @@ CONCEPTS: dict[str, tuple[str, list[str], bool]] = {
     "tapioca": ("tapioca", ["tapioca", "tapioca starch", "cassava"], False),
     "potato_starch": ("potato starch", ["potato starch"], False),
     # ---- peanut ----
-    "peanut": ("peanut", ["peanut", "peanuts", "groundnut", "groundnuts", "monkey nuts"], False),
+    "peanut": ("peanut", ["peanut", "peanuts", "groundnut", "groundnuts", "monkey nuts", "moongfali", "shengdana", "singdana"], False),
     "peanut_oil": ("peanut oil", ["peanut oil", "groundnut oil", "arachis oil"], False),
     "peanut_butter": ("peanut butter", ["peanut butter"], False),
     "satay_sauce": ("satay sauce", ["satay sauce", "satay"], False),
@@ -134,11 +134,11 @@ CONCEPTS: dict[str, tuple[str, list[str], bool]] = {
     "tempeh": ("tempeh", ["tempeh"], False),
     "miso": ("miso", ["miso"], False),
     "edamame": ("edamame", ["edamame"], False),
-    "soy_protein": ("soy protein", ["soy protein", "soya protein", "textured vegetable protein", "tvp", "soy chunks"], False),
+    "soy_protein": ("soy protein", ["soy protein", "soya protein", "soy protein isolate", "soy protein concentrate", "textured vegetable protein", "tvp", "soy chunks"], False),
     "soybean_oil": ("soybean oil", ["soybean oil", "soya oil", "soy oil"], False),
     "lecithin": ("lecithin", ["lecithin", "e322"], True),
     # ---- sesame ----
-    "sesame": ("sesame", ["sesame", "sesame seed", "sesame seeds", "til", "gingelly"], False),
+    "sesame": ("sesame", ["sesame", "sesame seed", "sesame seeds", "til", "safed til", "kala til", "gingelly"], False),
     "sesame_oil": ("sesame oil", ["sesame oil", "gingelly oil", "til oil"], False),
     "tahini": ("tahini", ["tahini", "tahina", "sesame paste"], False),
     "hummus": ("hummus", ["hummus"], False),
@@ -172,14 +172,16 @@ CONCEPTS: dict[str, tuple[str, list[str], bool]] = {
     "oyster_sauce": ("oyster sauce", ["oyster sauce"], False),
     "oyster_mushroom": ("oyster mushroom", ["oyster mushroom", "oyster mushrooms"], False),
     # ---- mustard, celery, lupin, sulphites ----
-    "mustard": ("mustard", ["mustard", "mustard seed", "mustard seeds", "rai", "sarson", "mustard powder"], False),
+    "mustard": ("mustard", ["mustard", "mustard seed", "mustard seeds", "rai", "sarson", "mohri", "mustard powder"], False),
     "mustard_oil": ("mustard oil", ["mustard oil", "sarson oil"], False),
     "mustard_greens": ("mustard greens", ["mustard greens", "mustard leaves", "sarson ka saag"], False),
     "celery": ("celery", ["celery", "celeriac", "celery seed", "celery salt", "celery powder"], False),
     "lupin": ("lupin", ["lupin", "lupine", "lupini"], False),
     "lupin_flour": ("lupin flour", ["lupin flour"], False),
     "sulphite": ("sulphite", ["sulphite", "sulphites", "sulfite", "sulfites", "sulphur dioxide", "sulfur dioxide",
-                              "sodium metabisulphite", "sodium metabisulfite", "potassium metabisulphite", "e220", "e223", "e224"], False),
+                              "sodium metabisulphite", "sodium metabisulfite", "potassium metabisulphite",
+                              "sodium sulphite", "sodium sulfite", "sodium bisulphite", "sodium bisulfite",
+                              "e220", "e221", "e222", "e223", "e224", "e226", "e227", "e228"], False),
     # ---- common ingredients with no allergen relationship ----
     "sugar": ("sugar", ["sugar", "cane sugar", "brown sugar", "caster sugar", "icing sugar", "jaggery", "gur"], False),
     "salt": ("salt", ["salt", "sea salt", "rock salt", "black salt", "table salt"], False),
@@ -190,8 +192,8 @@ CONCEPTS: dict[str, tuple[str, list[str], bool]] = {
     "cucumber": ("cucumber", ["cucumber", "cucumbers"], False),
     "cabbage": ("cabbage", ["cabbage", "red cabbage"], False),
     "basil": ("basil", ["basil", "basil leaves"], False),
-    "onion": ("onion", ["onion", "onions", "spring onion"], False),
-    "garlic": ("garlic", ["garlic"], False),
+    "onion": ("onion", ["onion", "onions", "spring onion", "onion powder", "pyaz", "kanda"], False),
+    "garlic": ("garlic", ["garlic", "garlic powder", "lehsun", "lasun"], False),
     "ginger": ("ginger", ["ginger"], False),
     "chickpea": ("chickpea", ["chickpea", "chickpeas", "chana", "kabuli chana", "besan", "gram flour", "chickpea flour"], False),
     "lentil": ("lentil", ["lentil", "lentils", "dal", "dhal", "black lentils", "urad dal", "moong dal", "masoor dal", "toor dal"], False),
@@ -265,6 +267,26 @@ CONCEPTS: dict[str, tuple[str, list[str], bool]] = {
     "noodles": ("noodles", ["noodles", "noodle"], True),
     "rice_noodles": ("rice noodles", ["rice noodles", "rice noodle", "rice vermicelli", "flat rice noodles"], False),
     "lemongrass": ("lemongrass", ["lemongrass", "lemon grass"], False),
+    # Phase 1 curated expansion: fruits, additives, regional Indian & common packaged-food ingredients
+    "strawberry": ("strawberry", ["strawberry", "strawberries", "strawberry pulp", "strawberry puree", "strawberry concentrate"], False),
+    "mango": ("mango", ["mango", "mangoes", "mango pulp", "mango puree", "aam", "amchur", "dried mango powder"], False),
+    "pineapple": ("pineapple", ["pineapple", "pineapple pulp", "ananas"], False),
+    "orange": ("orange", ["orange", "oranges", "orange peel", "santra"], False),
+    "tamarind": ("tamarind", ["tamarind", "imli", "chinch"], False),
+    "fenugreek": ("fenugreek", ["fenugreek", "methi", "fenugreek seeds", "kasuri methi"], False),
+    "stabiliser": ("stabiliser", ["stabiliser", "stabilisers", "stabilizer", "stabilizers"], True),
+    "pectin": ("pectin", ["pectin", "fruit pectin", "e440"], False),
+    "carrageenan": ("carrageenan", ["carrageenan", "e407"], False),
+    "malic_acid": ("malic acid", ["malic acid", "e296"], False),
+    "ascorbic_acid": ("ascorbic acid", ["ascorbic acid", "vitamin c", "e300"], False),
+    "maltodextrin": ("maltodextrin", ["maltodextrin", "corn maltodextrin"], True),
+    "yeast_extract": ("yeast extract", ["yeast extract", "autolysed yeast extract"], True),
+    "acidity_regulator": ("acidity regulator", ["acidity regulator", "acidity regulators"], True),
+    "preservative": ("preservative", ["preservative", "preservatives"], True),
+    "antioxidant": ("antioxidant", ["antioxidant", "antioxidants"], True),
+    "colour": ("colour", ["colour", "colours", "color", "colors", "food colour", "natural colour", "caramel colour"], True),
+    "sweetener": ("sweetener", ["sweetener", "sweeteners"], True),
+    "asafoetida": ("asafoetida", ["asafoetida", "hing"], True),
 }
 
 # Names with more than one meaning. Each reading is kept: an allergen is definite only when every
@@ -466,6 +488,8 @@ RELATIONS: list[tuple[str, str, str, str]] = [
     # inverse form, to exercise is_source_of (milk is the source of cream is already covered above)
     ("sunflower", "is_source_of", "sunflower_oil", "definite"),
     ("coconut", "is_source_of", "coconut_oil", "definite"),
+    # compounded hing in Indian cooking often uses wheat flour as an anti-caking carrier
+    ("asafoetida", "contains_component", "wheat_flour", "possible"),
 ]
 
 # Allergen hierarchy: (child, parent). Presence of a child implies the parent; evidence of the parent
@@ -490,35 +514,38 @@ CONCEPT_TYPES: dict[str, list[str]] = {
         "ginger", "chickpea", "lentil", "pea", "chilli", "black_pepper", "turmeric", "cumin", "coriander",
         "cardamom", "cinnamon", "clove", "bell_pepper", "spinach", "carrot", "cauliflower", "lemon", "apple",
         "banana", "kiwi", "sunflower", "chicken", "beef", "pork", "turkey", "duck", "lamb", "butternut_squash",
-        "eggplant", "paprika", "lemongrass",
+        "eggplant", "paprika", "lemongrass", "strawberry", "mango", "pineapple", "orange", "tamarind",
+        "fenugreek",
     ],
     "ingredient": [
         "butter", "ghee", "cream", "cheese", "paneer", "yogurt", "milk_powder", "buttermilk", "condensed_milk",
         "khoa", "egg_white", "egg_yolk", "egg_powder", "wheat_flour", "flour", "semolina", "bulgur", "couscous",
         "almond_flour", "lupin_flour", "coconut_milk", "almond_milk", "soy_milk", "oat_milk", "rice_milk", "tofu",
-        "tapioca", "sugar", "salt", "water", "yeast", "honey", "golden_syrup", "vinegar", "cocoa", "malt", "rice_noodles",
+        "tapioca", "sugar", "salt", "water", "yeast", "yeast_extract", "honey", "golden_syrup", "vinegar", "cocoa",
+        "malt", "rice_noodles",
     ],
     "derivative": [
         "whey", "whey_powder", "lactose", "sodium_caseinate", "calcium_caseinate", "cocoa_butter", "wheat_starch",
-        "potato_starch", "starch", "peanut_oil", "soybean_oil", "sesame_oil", "mustard_oil", "sunflower_oil",
-        "palm_oil", "olive_oil", "rapeseed_oil", "coconut_oil", "vegetable_oil", "soy_lecithin",
+        "potato_starch", "starch", "maltodextrin", "peanut_oil", "soybean_oil", "sesame_oil", "mustard_oil",
+        "sunflower_oil", "palm_oil", "olive_oil", "rapeseed_oil", "coconut_oil", "vegetable_oil", "soy_lecithin",
         "hydrolysed_vegetable_protein",
     ],
     "protein": ["milk_protein", "casein", "whey_protein", "lysozyme", "soy_protein", "gluten", "wheat_gluten"],
     "allergen_substance": ["sulphite"],
     "additive": [
         "lecithin", "guar_gum", "xanthan_gum", "citric_acid", "sodium_bicarbonate", "vanillin",
-        "monosodium_glutamate", "cream_of_tartar",
+        "monosodium_glutamate", "cream_of_tartar", "stabiliser", "pectin", "carrageenan", "malic_acid",
+        "ascorbic_acid",
     ],
     "prepared_food": [
         "milk_chocolate", "chocolate", "mayonnaise", "meringue", "seitan", "peanut_butter", "satay_sauce",
         "marzipan", "gianduja", "praline", "cashew_paste", "soy_sauce", "tamari", "tempeh", "miso", "tahini",
         "hummus", "fish_sauce", "worcestershire_sauce", "shrimp_paste", "oyster_sauce", "nougat", "pesto",
-        "curry_paste", "gravy", "sausage", "bread", "breadcrumbs", "pasta", "noodles",
+        "curry_paste", "gravy", "sausage", "bread", "breadcrumbs", "pasta", "noodles", "asafoetida",
     ],
     "general_term": [
         "spices", "seasoning", "flavouring", "emulsifier", "raising_agent", "flavour_enhancer", "thickener",
-        "seafood",
+        "seafood", "acidity_regulator", "preservative", "antioxidant", "colour", "sweetener",
     ],
 }
 CONCEPT_TYPE_OF = {slug: t for t, slugs in CONCEPT_TYPES.items() for slug in slugs}

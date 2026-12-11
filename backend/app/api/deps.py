@@ -28,10 +28,17 @@ def get_current_user(
     try:
         payload = decode_access_token(creds.credentials)
         user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+        token_version = int(payload.get("tv", 1))
+        token_role = payload.get("role")
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise unauthorized
     user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    if (
+        user is None
+        or not user.is_active
+        or user.token_version != token_version
+        or (token_role is not None and token_role != user.role.value)
+    ):
         raise unauthorized
     return user
 

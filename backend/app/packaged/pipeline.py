@@ -52,6 +52,7 @@ class LabelInfo(BaseModel):
     ingredients_found: bool
     heading_found: bool
     ingredients_text: str = ""
+    raw_text: str = ""
     confidence: float = 0.0
     from_image: int | None = None
     ai_interpretation: dict | None = None
@@ -101,6 +102,8 @@ class PackagedAnalysisOut(BaseModel):
     targeted_requests: list[str] = []
     vision_triggered: bool = False
     vision_reason: str = ""
+    detected_products: list[str] = []
+    ai_diagnostics: list[dict] = []
 
 
 # Re-bind `result` annotation to AnalysisResult for FastAPI schema generation
@@ -209,6 +212,105 @@ def _finalize_packaged_analysis(
     ident = orch.identity
     limitations.extend(ident.limitations)
 
+    raw_ocr_text = "\n---\n".join(o.raw_text for o in ocr_ev.observations if o.raw_text.strip())
+
+    # Reject mixed-product uploads BEFORE merging evidence, external lookups, or saving to history.
+    if ident.state == IdentityState.MIXED_PRODUCTS:
+        from app.engine.types import Conflict
+
+        label = LabelInfo(
+            ocr_available=ocr_ev.ocr_available,
+            ingredients_found=False,
+            heading_found=False,
+            ingredients_text="",
+            raw_text=raw_ocr_text,
+            confidence=0.0,
+            from_image=None,
+            ai_interpretation=None,
+            contains_declarations=[],
+            may_contain_declarations=[],
+            source_image_ids=[],
+        )
+        ctx = AnalysisContext(
+            identity_confidence=0.0,
+            identity_label=ident.guess_label or "Multiple products detected",
+            limitations=list(dict.fromkeys(limitations)),
+            stages=timer.stages(steps),
+            started=timer.started,
+        )
+        result = analyze_for_user(db, user, [], ctx, use_llm=False, record=None)
+        result.conflicts = [
+            Conflict(
+                id=f"mix{i}",
+                kind="mixed_products",
+                source_ids=[img.image_id for img in images],
+                description=reason,
+                resolution="Rejected: unrelated product photos were not merged.",
+                handling="rejected",
+                status="unresolved",
+            )
+            for i, reason in enumerate(ident.reasons, 1)
+        ]
+        detected_list = list(ident.detected_products)
+        if detected_list:
+            result.explanation = (
+                f"Mixed products detected ({', '.join(detected_list)}). "
+                "AllergyGuard cannot combine ingredients from different products into one check. "
+                "Please upload photos of only one product at a time."
+            )
+        else:
+            result.explanation = (
+                "These photos appear to show different products. "
+                "AllergyGuard cannot combine ingredients from different products into one check. "
+                "Please upload photos of only one product at a time."
+            )
+        steps.append(Step(name="analysis", status="failed", detail="Mixed products rejected"))
+        from app.core.ai_policy import AiDecisionDiagnostic, AiReasonCode
+
+        mix_diag = AiDecisionDiagnostic(
+            correlation_id=orch.analysis_id,
+            task="ocr_interpretation",
+            triggered=False,
+            reason_code=AiReasonCode.MIXED_PRODUCTS_REJECTED,
+            ocr_confidence=0.0,
+            heading_found=False,
+            label_complete=False,
+            identity_state=ident.state.value,
+            selected_provider="none",
+        ).model_dump()
+        return PackagedAnalysisOut(
+            result=result,
+            product=None,
+            label=label,
+            images=[
+                ImageInfo(
+                    width=i.width,
+                    height=i.height,
+                    sharpness=i.sharpness,
+                    brightness=i.brightness,
+                    issues=i.issues,
+                    image_id=i.image_id,
+                    contrast=i.contrast,
+                    glare_ratio=i.glare_ratio,
+                    quality_status=i.quality_status,
+                    is_duplicate=i.is_duplicate,
+                )
+                for i in images
+            ],
+            steps=steps,
+            product_candidates=[],
+            needs_confirmation=False,
+            analysis_id=orch.analysis_id,
+            processing_state=tracker.state.value,
+            identity_state=ident.state.value,
+            alert_level=ident.alert_level.value,
+            targeted_requests=list(ident.targeted_requests),
+            vision_triggered=orch.vision_triggered,
+            vision_reason=orch.vision_reason,
+            detected_products=detected_list,
+            ai_diagnostics=[mix_diag],
+        )
+
     sources, agg_notes = EvidenceAggregator().aggregate(
         analysis_id=orch.analysis_id,
         ocr_evidence=ocr_ev,
@@ -217,19 +319,87 @@ def _finalize_packaged_analysis(
     )
     limitations.extend(agg_notes)
 
-    # Optional AI OCR cleanup suggestion (unverified, never overrides OCR evidence)
-    ai_interp_dict = None
-    if ocr_ev.combined_ingredients_text.strip():
-        from app.core.llm import llm_service
+    # Centralized selective AI escalation for OCR interpretation & diagnostics
+    from app.core.ai_policy import (
+        AiDecisionDiagnostic,
+        AiReasonCode,
+        evaluate_explanation_ai_need,
+        evaluate_ocr_ai_need,
+        remaining_openrouter_daily_budget,
+    )
+    from app.core.config import get_settings
+    from app.core.llm import llm_service
 
+    ai_diagnostics: list[dict] = []
+    if orch.vision_triggered:
+        ai_diagnostics.append(
+            AiDecisionDiagnostic(
+                correlation_id=orch.analysis_id,
+                task="vision_identification",
+                triggered=True,
+                reason_code=AiReasonCode.OPENROUTER_SELECTED if orch.vision_guess else AiReasonCode.OPENROUTER_UNAVAILABLE,
+                identity_state=ident.state.value,
+                selected_provider=orch.vision_guess.provider if orch.vision_guess else get_settings().vision_provider,
+                selected_model=llm_service.vision_model_name(),
+                provider_available=llm_service.is_available(),
+                remaining_daily_budget=remaining_openrouter_daily_budget(),
+                validation_status="passed" if orch.vision_guess else "skipped",
+                contributed_evidence=bool(orch.vision_guess and orch.vision_guess.product_name),
+                extra={"vision_reason": orch.vision_reason},
+            ).model_dump()
+        )
+
+    ai_interp_dict = None
+    should_ocr_ai, ocr_reason = evaluate_ocr_ai_need(
+        ingredients_text=ocr_ev.combined_ingredients_text,
+        ocr_confidence=ocr_ev.primary_confidence,
+        found_heading=ocr_ev.found_heading,
+        cropped_or_incomplete=ocr_ev.cropped_or_incomplete,
+    )
+    if should_ocr_ai:
         ai_interp = llm_service.interpret_ocr_ingredients(ocr_ev.combined_ingredients_text)
         ai_interp_dict = ai_interp.model_dump() if ai_interp else None
+        ai_diagnostics.append(
+            AiDecisionDiagnostic(
+                correlation_id=orch.analysis_id,
+                task="ocr_interpretation",
+                triggered=True,
+                reason_code=ocr_reason,
+                ocr_confidence=ocr_ev.primary_confidence,
+                heading_found=ocr_ev.found_heading,
+                label_complete=not ocr_ev.cropped_or_incomplete,
+                identity_state=ident.state.value,
+                selected_provider="openrouter",
+                selected_model=llm_service.model_name(),
+                provider_available=llm_service.is_available(),
+                remaining_daily_budget=remaining_openrouter_daily_budget(),
+                validation_status="passed" if ai_interp_dict else "failed",
+                fallback_reason="" if ai_interp_dict else AiReasonCode.DETERMINISTIC_FALLBACK_USED.value,
+                contributed_evidence=bool(ai_interp_dict),
+            ).model_dump()
+        )
+    else:
+        ai_diagnostics.append(
+            AiDecisionDiagnostic(
+                correlation_id=orch.analysis_id,
+                task="ocr_interpretation",
+                triggered=False,
+                reason_code=ocr_reason,
+                ocr_confidence=ocr_ev.primary_confidence,
+                heading_found=ocr_ev.found_heading,
+                label_complete=not ocr_ev.cropped_or_incomplete,
+                identity_state=ident.state.value,
+                selected_provider="none",
+                remaining_daily_budget=remaining_openrouter_daily_budget(),
+            ).model_dump()
+        )
 
     label = LabelInfo(
         ocr_available=ocr_ev.ocr_available,
         ingredients_found=bool(ocr_ev.combined_ingredients_text.strip()),
         heading_found=ocr_ev.found_heading,
         ingredients_text=ocr_ev.combined_ingredients_text,
+        raw_text=raw_ocr_text,
         confidence=ocr_ev.primary_confidence,
         from_image=ocr_ev.primary_index,
         ai_interpretation=ai_interp_dict,
@@ -314,16 +484,36 @@ def _finalize_packaged_analysis(
         stages=timer.stages(steps),
         started=timer.started,
     )
+    use_expl_ai, expl_reason = evaluate_explanation_ai_need(
+        allow_llm_explanation=get_settings().use_llm_explanations_by_default
+    )
     result = analyze_for_user(
         db,
         user,
         sources,
         ctx,
+        use_llm=use_expl_ai,
         record=AssessmentLink(
             kind="packaged",
             barcode=p.barcode if (p and ident.authorizes_verified_product_db) else None,
             product_snapshot_id=snapshot_id,
         ),
+    )
+    ai_diagnostics.append(
+        AiDecisionDiagnostic(
+            correlation_id=orch.analysis_id,
+            task="explanation",
+            triggered=use_expl_ai and result.explanation_source == "llm",
+            reason_code=expl_reason,
+            identity_state=ident.state.value,
+            selected_provider="openrouter" if result.explanation_source == "llm" else "none",
+            selected_model=llm_service.model_name() if result.explanation_source == "llm" else "",
+            provider_available=llm_service.is_available(),
+            remaining_daily_budget=remaining_openrouter_daily_budget(),
+            validation_status="passed" if result.explanation_source == "llm" else "not_applicable",
+            fallback_reason="" if use_expl_ai else expl_reason.value,
+            contributed_evidence=False,
+        ).model_dump()
     )
     queue_flags_later(_review_flags(ident, orch, images, identity_label), result.assessment_id)
     tracker.transition(ProcessingState.COMPLETED)
@@ -358,6 +548,8 @@ def _finalize_packaged_analysis(
         targeted_requests=list(ident.targeted_requests),
         vision_triggered=orch.vision_triggered,
         vision_reason=orch.vision_reason,
+        detected_products=list(ident.detected_products),
+        ai_diagnostics=ai_diagnostics,
     )
 
 

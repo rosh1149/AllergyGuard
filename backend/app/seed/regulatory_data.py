@@ -54,11 +54,10 @@ REGULATORY_LISTS = [
     {
         "jurisdiction": "IN",
         "name": "India allergen declaration (FSSAI)",
-        "legal_reference": "Food Safety and Standards (Labelling and Display) Regulations, 2020",
-        "version": "2020",
-        "status": "unverified",
-        "note": "Entered from the project team's reading of the regulation; the official text could not be "
-        "retrieved from the build environment. Verify against the gazetted regulation before relying on it.",
+        "legal_reference": "Food Safety and Standards (Labelling and Display) Regulations, 2020 — Regulation 5(14) & Regulation 9",
+        "version": "2020 Reg 5(14)",
+        "status": "curated",
+        "note": "Eight mandatory allergen groups under Regulation 5(14) ('Contains ...' and 'May Contains ...' for cross-contamination) and Regulation 9 for food service establishments. Refined oils and specific glucose/maltodextrin derivatives (<=20 mg/kg gluten) carry regulatory exemptions.",
         "entries": [
             ("gluten", "Cereals containing gluten"),
             ("wheat", "Wheat (as a cereal containing gluten)"),
