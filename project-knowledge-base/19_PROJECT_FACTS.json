@@ -1,0 +1,112 @@
+{
+  "audit_metadata": {
+    "repository_name": "AllergyGuard",
+    "repository_url": "https://github.com/rosh1149/allergyguard",
+    "branch": "main",
+    "commit_hash": "60e820e4cbdf8766949e4bb5c0f17563cd543785",
+    "commit_short": "60e820e",
+    "latest_commit_date": "2026-12-03 19:26:24 +0530",
+    "audit_date": "2026-12-11",
+    "working_tree_clean": true,
+    "tracked_files_count": 375
+  },
+  "technology_stack": {
+    "backend": ["Python 3.12+", "FastAPI 0.162.0", "Uvicorn 0.54.0", "SQLAlchemy 2.1.6", "Alembic 1.20.1", "Pydantic 2.13.5", "psycopg 3.3.6"],
+    "database": "PostgreSQL 16 (48 tables, 8 Alembic migrations)",
+    "frontend": ["React 19.3.1", "TypeScript 5.9.3", "React Router 7.18.5", "Vite 7.3.7"],
+    "ocr_and_vision": ["pytesseract 0.3.13 (Tesseract OCR)", "zxing-cpp 3.1.1", "pillow 12.3.0"],
+    "nlp_and_ml": ["rapidfuzz 3.14.6", "custom hybrid NER (ner.py)", "sentence-transformers/all-MiniLM-L6-v2 (optional)", "NumPy TF-IDF n-gram fallback"],
+    "external_llm": "OpenRouter API (openrouter/free default via httpx 0.28.1)",
+    "pdf_and_images": ["fpdf2 2.9.0", "Openverse API", "Wikimedia Commons API", "SVG fallback stickers"],
+    "deployment": ["Docker Compose", "Render (render.yaml)", "Vercel (frontend/vercel.json)", "GitHub Actions (.github/workflows/ci.yml)"]
+  },
+  "roles": {
+    "user_roles": ["customer", "restaurant", "reviewer", "admin"],
+    "restaurant_membership_roles": ["owner", "manager", "staff"]
+  },
+  "feature_counts": {
+    "total": 78,
+    "by_implementation_status": {
+      "FULLY_IMPLEMENTED": 58,
+      "PARTIALLY_IMPLEMENTED": 8,
+      "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT": 10,
+      "DEPRECATED_OR_REPLACED": 2
+    },
+    "by_verification_status": {
+      "Historical test result only": 32,
+      "Unit test verified": 13,
+      "Static source inspection only": 11,
+      "Mock tested only": 10,
+      "Runtime verified": 10,
+      "Not tested": 2
+    }
+  },
+  "knowledge_base_seed_counts": {
+    "allergens": 15,
+    "ingredient_concepts": 209,
+    "concept_relations": 173,
+    "foodon_verified_mappings": 93,
+    "foodon_excluded": 3,
+    "foodon_review_candidates": 24,
+    "spelling_variants": 68,
+    "indian_ingredients": 28,
+    "indian_dishes": 31,
+    "awareness_cards": 15,
+    "learning_modules": 10,
+    "regulatory_lists": {"EU": "curated", "US": "curated", "IN": "unverified"}
+  },
+  "api_summary": {
+    "total_endpoints": 142,
+    "http_endpoints": 141,
+    "websocket_endpoints": 1,
+    "route_modules": 19
+  },
+  "database_summary": {
+    "total_tables": 48,
+    "alembic_migrations": 8,
+    "latest_migration": "0008_sync_indexes"
+  },
+  "safety_invariants": {
+    "outcomes": ["PRESENT", "POSSIBLE_CROSS_CONTACT", "UNKNOWN", "NOT_LISTED_IN_VERIFIED_RECORDS"],
+    "never_safe_claim": true,
+    "llm_can_alter_outcomes": false,
+    "min_identity_confidence": 0.7,
+    "min_source_confidence": 0.6,
+    "list_mismatch_threshold": 0.5,
+    "restaurant_record_max_age_days": 365,
+    "product_record_max_age_days": 1095
+  },
+  "external_services": {
+    "open_food_facts": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": false},
+    "openrouter": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": true, "default_model": "openrouter/free"},
+    "local_http_vision": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "default_model": "HuggingFaceTB/SmolVLM2-2.2B-Instruct"},
+    "brave_search": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": true},
+    "openverse_wikimedia": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": false},
+    "tesseract_ocr": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_binary": true}
+  },
+  "research_results": {
+    "development_release_gate": {"checks_passed": 52, "checks_total": 52, "reproduced_in_audit": true},
+    "heldout_2026_10_31": {
+      "commit": "41dc8e4",
+      "reproduced_in_audit": false,
+      "scenarios_checks": 69,
+      "recall": 1.0,
+      "specificity": 0.8125,
+      "f1": 0.973,
+      "false_negatives": 0,
+      "false_positives": 3,
+      "unknown_share": 0.304,
+      "exact_outcome_accuracy": 0.913
+    },
+    "synthetic_ocr": {"images": 25, "cer": 0.0, "wer": 0.0, "real_world_photos_tested": 0}
+  },
+  "audit_verification_results": {
+    "frontend_build": "PASSED (tsc -b && vite build, 85 modules, 3.48s)",
+    "evaluation_release_gate": "PASSED (52/52 checks)",
+    "non_db_unit_mock_tests": "280 passed (23 in targeted LLM/AI/parallel/PDF + 257 in core/engine/eval/OCR)",
+    "db_integration_tests": "BLOCKED (PostgreSQL allergyguard_test password auth failed on localhost:5432)",
+    "tesseract_binary": "NOT_INSTALLED on Windows audit host"
+  },
+  "known_gaps_count": 12,
+  "documentation_discrepancies_count": 8
+}
