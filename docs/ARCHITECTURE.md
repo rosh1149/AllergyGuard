@@ -27,7 +27,7 @@ flowchart LR
   DB[(PostgreSQL<br/>Alembic migrations)]
   OFF[Open Food Facts]
   WEB[Manufacturer pages / web search]
-  LLM[Claude API, optional]
+  LLM[OpenRouter API, optional]
   TES[Tesseract OCR + zxing barcodes]
 
   C & D & A --> AUTH
@@ -125,7 +125,7 @@ flowchart LR
   RP -->|/api| API[FastAPI · uvicorn<br/>migrations at startup]
   API --> PG[(PostgreSQL 16)]
   API -.optional.-> OFF[Open Food Facts]
-  API -.optional.-> CL[Claude API]
+  API -.optional.-> CL[OpenRouter API]
   API -.optional.-> BR[Brave search]
 ```
 

@@ -119,8 +119,7 @@ disagree on an allergen; ingredient lists differ substantially; a restaurant's i
 allergen its own declaration omits), custom allergies, and personalization (the customer's own
 allergens first, other allergens found listed separately).
 
-**Explanation:** a template explanation is always produced. If `ANTHROPIC_API_KEY` is set, Claude
-(`claude-opus-5-5` by default, low effort, server-side refusal fallback enabled) rewrites it from the
+**Explanation:** a template explanation is always produced. If `OPENROUTER_API_KEY` is set, OpenRouter (`openrouter/free` by default, server-side refusal fallback enabled) rewrites it from the
 structured result only. Its output is rejected, and the template used instead, if it omits one of the
 user's allergens or makes a safety claim ("safe to eat", "allergen-free", "no risk", ...).
 
@@ -470,8 +469,7 @@ and/or a `product_name`. The customer's saved allergies are applied automaticall
 3. **Label OCR** - Tesseract reads each photo; the ingredient statement is cut out between the
    "Ingredients" heading and the next section (nutrition, storage, best before, ...), keeping any
    "may contain" advice. Without a heading the text is used for presence only (not complete).
-4. **Identification** - barcode lookup in Open Food Facts (confidence 0.95); otherwise Claude vision
-   reads brand/name/variant from the photos (if `ANTHROPIC_API_KEY` is set) or the typed product
+4. **Identification** - barcode lookup in Open Food Facts (confidence 0.95); otherwise OpenRouter vision (or optional local HTTP VLM) reads brand/name/variant from the photos (if `OPENROUTER_API_KEY` is set) or the typed product
    name is used, then Open Food Facts search picks the closest match (confidence = recognition
    confidence x name similarity). Below 0.7 the database data is treated as a possible match only.
 5. **Evidence -> shared engine** - label text (`label_ocr`) and the database entry
@@ -496,7 +494,7 @@ when it has several branches) and a dish photo, `dish_name` or `menu_item_id`. U
 1. **Dish matching** against the branch's available menu:
    - picked from the menu -> confidence 1.0
    - typed dish name -> fuzzy name similarity
-   - photo -> Claude vision picks a menu item (needs `ANTHROPIC_API_KEY`); **a photo alone is capped
+   - photo -> OpenRouter vision picks a menu item (needs `OPENROUTER_API_KEY`); **a photo alone is capped
      at 0.6**, below the 0.7 trust threshold, because a photo isn't proof of the recipe
    - name and photo agree -> boosted
    The top candidates are returned so the app can ask the customer to confirm the dish.
@@ -504,8 +502,7 @@ when it has several branches) and a dish photo, `dish_name` or `menu_item_id`. U
    cross-contact) -> engine as `restaurant_verified` or `restaurant_unverified`.
 3. **Unreviewed customer reports** for the dish -> engine as `customer_suggestion` (candidate only:
    they can turn "not listed" into "unknown"/"possible cross-contact", never into "present").
-4. **Fallback** (unregistered restaurant, or dish not on the menu): Claude searches public recipes
-   (web search, needs `ANTHROPIC_API_KEY`) -> `public_recipe` candidates with source links. Never
+4. **Fallback** (unregistered restaurant, or dish not on the menu): OpenRouter + Brave Search finds public recipes (needs `OPENROUTER_API_KEY` + `WEB_SEARCH_API_KEY`) -> `public_recipe` candidates with source links. Never
    saved, never PRESENT or NOT LISTED.
 5. **Questions for staff** - a deterministic checklist built from the result, naming common hidden
    sources (e.g. milk: butter, ghee, cream...).

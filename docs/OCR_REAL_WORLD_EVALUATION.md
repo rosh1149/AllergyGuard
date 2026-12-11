@@ -47,13 +47,18 @@ This creates `data/ocr-real/manifest.json` with one entry per image:
 Run inside the backend environment (where Tesseract OCR and dependencies are installed):
 
 ```bash
+# Validate manifest schema, provenance, and duplicate/near-duplicate hashes:
+python -m app.evaluation.ocr_eval data/ocr-real --validate
+
+# Run OCR evaluation:
 python -m app.evaluation.ocr_eval data/ocr-real --report docs/ocr-evaluation-real.md --json data/ocr-real/results.json
 ```
 
 The report records:
 
-- Mean Character Error Rate (`CER`)
-- Mean Word Error Rate (`WER`)
+- Real vs synthetic/fixture photo counts and human-verified counts
+- Mean Character Error Rate (`CER`) and Mean Word Error Rate (`WER`)
 - Normalized ingredient extraction precision & recall
-- Allergen-relevant recall (`allergen_recall`) and count of photos missing an allergen
+- Allergen detection precision, recall (`allergen_recall`), false negatives, false positives, and count of photos missing an allergen
+- Per-photo and P95 latency (`mean_latency_ms`, `p95_latency_ms`)
 - Most frequent character confusions
