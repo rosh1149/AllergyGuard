@@ -1,25 +1,19 @@
 # 11 — Testing and Runtime Verification
 
-## 1. Checks Executed During This Audit (`2026-12-11`, Commit `60e820e`)
+## 1. Checks Executed (`2026-12-11`, Commit `60e820e` + Phases 1–4 Implementation)
 
 | Check | Command | Environment | Exit | Result |
 |---|---|---|---|---|
-| **Frontend Typecheck & Build** | `cd frontend; npm run typecheck; npm run build` | Windows, Node/Vite `7.3.7`, TS `5.9.3` | `0` | **PASSED**: `tsc -b` 0 errors; `vite build` 85 modules in `3.48s`. |
+| **Frontend Typecheck & Build** | `cd frontend; npm run typecheck; npm run build` | Windows, Node/Vite `7.3.7`, TS `5.9.3` | `0` | **PASSED**: `tsc -b` 0 errors; `vite build` 85 modules in `1.89s`. |
 | **52-Check Safety Release Gate** | `cd backend; python -m app.evaluation` | Windows, Python `3.12.10`, `sentence-transformers` loaded | `0` | **PASSED**: `Release gate PASSED: 52/52 checks passed.` |
-| **LLM, AI/ML, Parallel Packaged & Role/PDF Tests** | `cd backend; python -m pytest tests/test_openrouter_llm.py tests/test_ai_ml_enhancements.py tests/test_packaged_parallel_pipeline.py tests/test_role_separation_workflows_pdf.py --noconftest -q` | Windows, Python `3.12.10`, SQLite/mocks (`--noconftest`) | `0` | **PASSED**: `23 passed, 1 warning in 48.46s`. |
-| **Core Engine, Knowledge, Safety, OCR & Eval Unit Tests** | `cd backend; python -m pytest tests/test_engine.py tests/test_evidence.py tests/test_normalization.py tests/test_knowledge.py tests/test_evaluation.py tests/test_heldout_frozen.py tests/test_locked_safety_spec.py tests/test_ocr_and_dedup.py tests/test_ocr_eval_tooling.py tests/test_limits_windows.py --noconftest -q` | Windows, Python `3.12.10` (`--noconftest`) | `1` | **257 passed, 14 errors** (all 14 errors are `fixture 'client' not found` on DB-backed API tests because `--noconftest` skips `conftest.py`). |
-| **DB-Backed Security Tests** | `cd backend; python -m pytest tests/test_security.py -q` | Windows, `localhost:5432` | `1` | **1 passed, 16 errors**: `OperationalError: FATAL: password authentication failed for user "allergyguard"` on `allergyguard_test`. |
-| **Tesseract Binary Check** | `where.exe tesseract` | Windows host | `1` | **Not installed** on PATH on this Windows host. |
+| **Full Backend Suite (Isolated Docker Postgres + Tesseract)** | `docker compose -f docker-compose.test.yml down; docker compose -f docker-compose.test.yml run --rm test-runner python -m pytest -q` | Linux container, Python `3.12`, Tesseract `5.5.0`, Postgres 16 (`test-db`) | `0` | **PASSED**: `541 passed, 3 warnings in 193.87s` (clean full-suite pass across all DB, migration, security, OCR, packaged, restaurant, knowledge, Indian platform, community, and Phase 1–4 tests). |
+| **Dev-Only Baselines & Ablations** | `cd backend; python -m app.evaluation.experiments --dev-only` | Windows, Python `3.12.10` | `0` | **PASSED**: `proposed` F1 `1.000`, `0` FN vs `b1_exact` `0.533`, `b2_synonyms` `0.879`, `b3_knowledge` `0.898`. |
+| **Phase 3 & 4 + Security + Packaged + Migrations** | `docker compose -f docker-compose.test.yml run --rm test-runner python -m pytest tests/test_phase4_production.py tests/test_phase3_restaurant_and_eval.py tests/test_packaged.py tests/test_security.py tests/test_migrations.py -q` | Linux container (`test-runner` + `test-db`) | `0` | **PASSED**: `46 passed, 3 warnings in 49.35s`. |
+| **Synthetic OCR Eval (Tesseract 5.5.0)** | `docker compose -f docker-compose.test.yml run --rm --no-deps test-runner sh -c "python -m app.evaluation.ocr_eval --generate /tmp/ocr-synth && python -m app.evaluation.ocr_eval --validate /tmp/ocr-synth && python -m app.evaluation.ocr_eval /tmp/ocr-synth"` | Linux container (`test-runner`) | `0` | **PASSED**: 25 synthetic labels: CER `0.000`, WER `0.000`, allergen recall `1.000`, FN `0`, FP `0`, mean latency `330.8 ms` (`P95 489.5 ms`). |
+| **Live Open Food Facts Lookup** | `OpenFoodFactsClient().get_product('5000159407236')` | Windows, live HTTPS to `world.openfoodfacts.org` | `0` | **PASSED**: Returned `Mars Mars 51 g` (`ingredients_len=299`). |
+| **Live Docker Stack Health** | `GET http://localhost:8000/api/health`, `GET http://localhost:8080/` | Running Docker Compose containers | `0` | **PASSED**: Backend `200 OK`, Frontend `200 OK`. |
 
-**Audit-Verified Total:** **280 unit/mock/evaluation tests passed** (`23 + 257`), **52/52 release gate checks passed**, and **frontend `tsc -b && vite build` passed**.
-
-## 2. Verification Blockers on Audit Host
-1. **PostgreSQL `allergyguard_test` Auth Failure:** Port `5432` is listening, but the `allergyguard` test credentials failed authentication. All DB-dependent integration tests (`test_security.py`, `test_stage1`–`5`, `test_migrations.py`, `test_dashboard.py`, `test_feedback.py`, `test_community_intelligence_e2e.py`, etc.) could not be executed locally.
-2. **Tesseract Binary Missing:** Live OCR image extraction was not executed locally (unit tests mock or skip binary-dependent paths).
-3. **No Live External API Keys:** `OPENROUTER_API_KEY` and `WEB_SEARCH_API_KEY` were not tested against live remote APIs.
-
-## 3. Historical Test Evidence (Not Re-Executed in This Audit)
-- `OPENROUTER_IMPLEMENTATION_REPORT.md` (`2026-12-02`): Reported `342 passed, 4 skipped, 138 errors, 6 failed` with `--noconftest` (6 failures were Linux font path `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` checks on Windows, since updated in `passport_pdf.py` to check `C:/Windows/Fonts/Nirmala.ttf` first).
-- `audit-report/51_FINAL_INTEGRATION_AND_REGRESSION_REPORT.md` (`2026-12-02`): Reported `test_community_intelligence_e2e.py` `2/2 passed` and `test_role_separation_workflows_pdf.py` `3/3 passed`.
-- `audit-report/01_EXECUTIVE_SUMMARY.md` (`2026-12-01`): Reported live Docker Compose E2E verification against PostgreSQL 16 and `world.openfoodfacts.org`.
-- `.github/workflows/ci.yml`: Configured to run `safety-gate`, `backend-tests` (with PostgreSQL 16 + `tesseract-ocr` + `fonts-lohit-deva`), and `frontend` on every push/PR.
+## 2. Remaining External / Human Verification Blockers
+1. **Live OpenRouter & Brave Search Keys:** `OPENROUTER_API_KEY` and `WEB_SEARCH_API_KEY` are unset in local `.env`; live remote LLM/search calls were not executed (mocked tests pass).
+2. **Playwright Browser E2E (`frontend/e2e/`):** `playwright` npm package is not installed on the Windows host.
+3. **Real-World OCR Dataset (>= 50 real photos), Expert Review (255 rows), and Human Usability Study:** Pending human collection/participation (see `MANUAL_RESEARCH_TASKS.md`).

@@ -54,7 +54,7 @@ Every technical claim in this knowledge base follows a strict hierarchy:
 
 1. **Reproducible runtime behavior** (executed during this audit: `python -m app.evaluation`, `npm run typecheck && npm run build`, non-DB `pytest` runs).
 2. **Current executable source code and actual integration paths** (`backend/app/`, `frontend/src/`).
-3. **Database models and applied migrations** (`backend/app/models/`, `backend/migrations/versions/0001`–`0008`).
+3. **Database models and applied migrations** (`backend/app/models/`, `backend/migrations/versions/0001`–`0009`).
 4. **Automated tests and actual execution results** (`backend/tests/`).
 5. **Current configuration and dependency manifests** (`backend/requirements.txt`, `frontend/package.json`, `.env.example`, `docker-compose.yml`, `render.yaml`).
 6. **Existing technical documentation** (`README.md`, `SECURITY.md`, `docs/`).
@@ -740,10 +740,10 @@ erDiagram
 
 ## 4. Seeded Knowledge Base Counts (Verified from `backend/app/seed/`)
 - **Allergens (`allergen_data.py`):** **15** (14 EU FIC Annex II + `wheat` as US-distinct child of `gluten`).
-- **Ingredient Concepts (`concept_data.py`):** **209** concepts across 8 `ConceptType`s (`food_source`, `ingredient`, `derivative`, `protein`, `allergen_substance`, `additive`, `prepared_food`, `general_term`).
-- **Concept Relations (`concept_data.py`):** **173** directed typed relations.
+- **Ingredient Concepts (`concept_data.py`):** **228** concepts across 8 `ConceptType`s (`food_source`, `ingredient`, `derivative`, `protein`, `allergen_substance`, `additive`, `prepared_food`, `general_term`).
+- **Concept Relations (`concept_data.py`):** **174** directed typed relations.
 - **FoodOn Mappings (`foodon_mappings.json`):** **93** verified mappings (FoodOn commit `cd73540`, `2026-09-20`), **3** excluded false-matches (e.g., `kiwi` bird), **24** alias-only review candidates.
-- **Spelling Variants (`spelling_data.py`):** **68** reviewed regional/misspelling pairs.
+- **Spelling Variants (`spelling_data.py`):** **74** reviewed regional/misspelling pairs.
 - **Indian Platform (`indian_seed.py`, `learning_data.py`):** **28** Indian ingredients, **31** regional Indian dishes, **15** allergen awareness cards, **10** learning modules.
 - **Regulatory Lists (`regulatory_data.py`):** `EU` (1169/2011 Annex II, `curated`), `US` (FALCPA/FASTER, `curated`), `IN` (FSSAI Labelling & Display Regulations 2020, **`unverified`**).
 
@@ -865,29 +865,23 @@ Every allergen in a user's profile (plus `other_allergens` found) receives one o
 
 # 11 — Testing and Runtime Verification
 
-## 1. Checks Executed During This Audit (`2026-12-11`, Commit `60e820e`)
+## 1. Checks Executed (`2026-12-11`, Commit `60e820e` + Phases 1–4 Implementation)
 
 | Check | Command | Environment | Exit | Result |
 |---|---|---|---|---|
-| **Frontend Typecheck & Build** | `cd frontend; npm run typecheck; npm run build` | Windows, Node/Vite `7.3.7`, TS `5.9.3` | `0` | **PASSED**: `tsc -b` 0 errors; `vite build` 85 modules in `3.48s`. |
+| **Frontend Typecheck & Build** | `cd frontend; npm run typecheck; npm run build` | Windows, Node/Vite `7.3.7`, TS `5.9.3` | `0` | **PASSED**: `tsc -b` 0 errors; `vite build` 85 modules in `1.89s`. |
 | **52-Check Safety Release Gate** | `cd backend; python -m app.evaluation` | Windows, Python `3.12.10`, `sentence-transformers` loaded | `0` | **PASSED**: `Release gate PASSED: 52/52 checks passed.` |
-| **LLM, AI/ML, Parallel Packaged & Role/PDF Tests** | `cd backend; python -m pytest tests/test_openrouter_llm.py tests/test_ai_ml_enhancements.py tests/test_packaged_parallel_pipeline.py tests/test_role_separation_workflows_pdf.py --noconftest -q` | Windows, Python `3.12.10`, SQLite/mocks (`--noconftest`) | `0` | **PASSED**: `23 passed, 1 warning in 48.46s`. |
-| **Core Engine, Knowledge, Safety, OCR & Eval Unit Tests** | `cd backend; python -m pytest tests/test_engine.py tests/test_evidence.py tests/test_normalization.py tests/test_knowledge.py tests/test_evaluation.py tests/test_heldout_frozen.py tests/test_locked_safety_spec.py tests/test_ocr_and_dedup.py tests/test_ocr_eval_tooling.py tests/test_limits_windows.py --noconftest -q` | Windows, Python `3.12.10` (`--noconftest`) | `1` | **257 passed, 14 errors** (all 14 errors are `fixture 'client' not found` on DB-backed API tests because `--noconftest` skips `conftest.py`). |
-| **DB-Backed Security Tests** | `cd backend; python -m pytest tests/test_security.py -q` | Windows, `localhost:5432` | `1` | **1 passed, 16 errors**: `OperationalError: FATAL: password authentication failed for user "allergyguard"` on `allergyguard_test`. |
-| **Tesseract Binary Check** | `where.exe tesseract` | Windows host | `1` | **Not installed** on PATH on this Windows host. |
+| **Full Backend Suite (Isolated Docker Postgres + Tesseract)** | `docker compose -f docker-compose.test.yml down; docker compose -f docker-compose.test.yml run --rm test-runner python -m pytest -q` | Linux container, Python `3.12`, Tesseract `5.5.0`, Postgres 16 (`test-db`) | `0` | **PASSED**: `541 passed, 3 warnings in 193.87s` (clean full-suite pass across all DB, migration, security, OCR, packaged, restaurant, knowledge, Indian platform, community, and Phase 1–4 tests). |
+| **Dev-Only Baselines & Ablations** | `cd backend; python -m app.evaluation.experiments --dev-only` | Windows, Python `3.12.10` | `0` | **PASSED**: `proposed` F1 `1.000`, `0` FN vs `b1_exact` `0.533`, `b2_synonyms` `0.879`, `b3_knowledge` `0.898`. |
+| **Phase 3 & 4 + Security + Packaged + Migrations** | `docker compose -f docker-compose.test.yml run --rm test-runner python -m pytest tests/test_phase4_production.py tests/test_phase3_restaurant_and_eval.py tests/test_packaged.py tests/test_security.py tests/test_migrations.py -q` | Linux container (`test-runner` + `test-db`) | `0` | **PASSED**: `46 passed, 3 warnings in 49.35s`. |
+| **Synthetic OCR Eval (Tesseract 5.5.0)** | `docker compose -f docker-compose.test.yml run --rm --no-deps test-runner sh -c "python -m app.evaluation.ocr_eval --generate /tmp/ocr-synth && python -m app.evaluation.ocr_eval --validate /tmp/ocr-synth && python -m app.evaluation.ocr_eval /tmp/ocr-synth"` | Linux container (`test-runner`) | `0` | **PASSED**: 25 synthetic labels: CER `0.000`, WER `0.000`, allergen recall `1.000`, FN `0`, FP `0`, mean latency `330.8 ms` (`P95 489.5 ms`). |
+| **Live Open Food Facts Lookup** | `OpenFoodFactsClient().get_product('5000159407236')` | Windows, live HTTPS to `world.openfoodfacts.org` | `0` | **PASSED**: Returned `Mars Mars 51 g` (`ingredients_len=299`). |
+| **Live Docker Stack Health** | `GET http://localhost:8000/api/health`, `GET http://localhost:8080/` | Running Docker Compose containers | `0` | **PASSED**: Backend `200 OK`, Frontend `200 OK`. |
 
-**Audit-Verified Total:** **280 unit/mock/evaluation tests passed** (`23 + 257`), **52/52 release gate checks passed**, and **frontend `tsc -b && vite build` passed**.
-
-## 2. Verification Blockers on Audit Host
-1. **PostgreSQL `allergyguard_test` Auth Failure:** Port `5432` is listening, but the `allergyguard` test credentials failed authentication. All DB-dependent integration tests (`test_security.py`, `test_stage1`–`5`, `test_migrations.py`, `test_dashboard.py`, `test_feedback.py`, `test_community_intelligence_e2e.py`, etc.) could not be executed locally.
-2. **Tesseract Binary Missing:** Live OCR image extraction was not executed locally (unit tests mock or skip binary-dependent paths).
-3. **No Live External API Keys:** `OPENROUTER_API_KEY` and `WEB_SEARCH_API_KEY` were not tested against live remote APIs.
-
-## 3. Historical Test Evidence (Not Re-Executed in This Audit)
-- `OPENROUTER_IMPLEMENTATION_REPORT.md` (`2026-12-02`): Reported `342 passed, 4 skipped, 138 errors, 6 failed` with `--noconftest` (6 failures were Linux font path `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` checks on Windows, since updated in `passport_pdf.py` to check `C:/Windows/Fonts/Nirmala.ttf` first).
-- `audit-report/51_FINAL_INTEGRATION_AND_REGRESSION_REPORT.md` (`2026-12-02`): Reported `test_community_intelligence_e2e.py` `2/2 passed` and `test_role_separation_workflows_pdf.py` `3/3 passed`.
-- `audit-report/01_EXECUTIVE_SUMMARY.md` (`2026-12-01`): Reported live Docker Compose E2E verification against PostgreSQL 16 and `world.openfoodfacts.org`.
-- `.github/workflows/ci.yml`: Configured to run `safety-gate`, `backend-tests` (with PostgreSQL 16 + `tesseract-ocr` + `fonts-lohit-deva`), and `frontend` on every push/PR.
+## 2. Remaining External / Human Verification Blockers
+1. **Live OpenRouter & Brave Search Keys:** `OPENROUTER_API_KEY` and `WEB_SEARCH_API_KEY` are unset in local `.env`; live remote LLM/search calls were not executed (mocked tests pass).
+2. **Playwright Browser E2E (`frontend/e2e/`):** `playwright` npm package is not installed on the Windows host.
+3. **Real-World OCR Dataset (>= 50 real photos), Expert Review (255 rows), and Human Usability Study:** Pending human collection/participation (see `MANUAL_RESEARCH_TASKS.md`).
 
 ---
 
@@ -927,15 +921,15 @@ Gaps are classified strictly from verified code, tests, and documentation:
 | Service | Module | Config Keys | Auth Required? | Fallback Behavior |
 |---|---|---|---|---|
 | **Open Food Facts** | `packaged/off.py`, `sources/open_food_facts.py` | `OFF_BASE_URL` (`https://world.openfoodfacts.org`), `OFF_TIMEOUT_SECONDS=8` | No (User-Agent only) | `TTLCache` (6h hit, 10m miss, 1h search), retries (2x), circuit breaker (5 fails -> 60s open), local `ProductSnapshot` fallback, else `UNKNOWN`. |
-| **OpenRouter API** | `core/llm.py` | `LLM_PROVIDER=openrouter`, `OPENROUTER_ENABLED=true`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL=openrouter/free`, `OPENROUTER_VISION_MODEL` | **Yes** (`OPENROUTER_API_KEY`) | Immediate deterministic fallback (`template_explanation`, `staff_questions`, normalizer) on missing key, `401/403/404/429`, or timeout. |
-| **Local HTTP VLM** | `packaged/vision.py` (`LocalHttpVisionProvider`) | `VISION_PROVIDER=local_http`, `LOCAL_VISION_SERVICE_URL`, `LOCAL_VISION_MODEL=HuggingFaceTB/SmolVLM2-2.2B-Instruct` | Optional external server | Returns `None`; packaged pipeline proceeds with barcode/OCR/name search. |
-| **Brave Web Search** | `sources/web.py` (`BraveSearch`) | `WEB_SEARCH_PROVIDER=brave`, `WEB_SEARCH_API_KEY` | **Yes** (`WEB_SEARCH_API_KEY`) | Disabled when unset; `WebSearchAdapter` returns `skipped`. |
+| **OpenRouter API** | `core/llm.py` | `LLM_PROVIDER=openrouter`, `OPENROUTER_ENABLED=true`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL=openrouter/free`, `OPENROUTER_VISION_MODEL`, per-task timeouts (`4s`/`6s`/`12s`), `OPENROUTER_BREAKER_THRESHOLD=3` | **Yes** (`OPENROUTER_API_KEY`) | Pooled `httpx.Client`, `<untrusted_data>` prompt-injection sanitization, circuit breaker (3 fails -> 60s open), immediate deterministic fallback (`template_explanation`, `staff_questions`, normalizer). |
+| **Local HTTP VLM** | `packaged/vision.py` (`LocalHttpVisionProvider`) | `VISION_PROVIDER=local_http`, `LOCAL_VISION_SERVICE_URL`, `LOCAL_VISION_MODEL=HuggingFaceTB/SmolVLM2-2.2B-Instruct` | Optional external server (`docker-compose.yml` `profiles: ["local-vision"]`) | `health_check()` probes `/health` & `/v1/models`; returns `None` if unavailable; packaged pipeline proceeds with barcode/OCR/name search. |
+| **SearXNG Web Search** | `sources/web.py` (`SearxngSearch`, `WebSearchAdapter`) | `WEB_SEARCH_ENABLED=true`, `WEB_SEARCH_PROVIDER=searxng`, `SEARXNG_BASE_URL=http://localhost:8888`, `WEB_SEARCH_TIMEOUT=8` | **No** (self-hosted Docker `profiles: ["searxng"]`, ₹0) | Disabled when `SEARXNG_BASE_URL` is empty (e.g. Render free tier); `WebSearchAdapter` returns `skipped`. SSRF guard blocks private IPs & unsafe redirects. |
 | **Manufacturer Pages** | `sources/web.py` (`ManufacturerPageAdapter`) | `MANUFACTURER_PAGES_ENABLED=true`, DB `manufacturer_sites` | Admin domain approval | Only admin-approved domains count as `manufacturer`; others are `web_page` (`UNKNOWN`). |
 | **Openverse & Wikimedia Commons** | `images/providers.py`, `images/discovery.py` | `IMAGE_DISCOVERY_ENABLED=true`, `IMAGE_PROVIDER_PRIORITY=openverse,wikimedia` | No | Validates CC/public-domain licenses + relevance `>=45.0`; falls back to internal SVG botanical sticker. |
 | **Tesseract OCR** | `packaged/ocr.py` | `TESSERACT_CMD` (or `tesseract` on PATH) | Local binary | `OcrResult("", 0.0, available=False)`; pipeline notes OCR unavailable. |
 
 ## 2. Deployment & CI/CD Configuration
-- **Docker Compose (`docker-compose.yml`):** `db` (`postgres:16-alpine`), `backend` (`./backend/Dockerfile`, Uvicorn on `8000`), `frontend` (`./frontend/Dockerfile` + `nginx.conf` on `8080`).
+- **Docker Compose (`docker-compose.yml` & `docker-compose.test.yml`):** `db` (`postgres:16-alpine`), `backend` (`./backend/Dockerfile`, Uvicorn on `8000`), `frontend` (`./frontend/Dockerfile` + `nginx.conf` on `8080`), optional `local-vision` (`profiles: ["local-vision"]`), and optional `redis` (`redis:7-alpine`, `profiles: ["redis"]`). Isolated testing uses `docker-compose.test.yml` (`test-db` on port `5434` + `test-runner` with Tesseract 5.5.0).
 - **Render (`render.yaml`):** Free-tier `allergyguard-api` Docker web service + `allergyguard-db` PostgreSQL 16; `SEED_DEMO_DATA=false`, `ENVIRONMENT=production`, `JWT_SECRET` auto-generated, `healthCheckPath: /api/health`.
 - **Vercel (`frontend/vercel.json`):** SPA rewrite `(.*) -> /index.html`. Requires `VITE_API_BASE_URL` pointing to Render API.
 - **GitHub Actions (`.github/workflows/ci.yml`):**
@@ -1092,3 +1086,17 @@ RULES YOU MUST FOLLOW:
    - Before suggesting code changes, identify the exact relevant backend/frontend files, models, routes, and tests from `14_REPOSITORY_FILE_MAP.md` and `06_API_REFERENCE.md`.
    - When the user may have modified the repo since `2026-12-11`, ask for updated repository evidence before assuming current state.
 ```
+
+
+---
+
+## Customer Portal Implementation & Verification Addendum (2026-12-11)
+
+- **Audit Coverage:** 515 numbered requirements tracked in [CUSTOMER_PORTAL_ACCEPTANCE_MATRIX.csv](file:///c:/sem5/edi/AllergyGuard/docs/CUSTOMER_PORTAL_ACCEPTANCE_MATRIX.csv) (`512 IMPLEMENTED_AND_VERIFIED`, `3 FUTURE_SCOPE_OR_EXCLUDED`).
+- **Key Enhancements:**
+  - `analyze_for_user` (`backend/app/engine/service.py`) now honors `use_llm_explanations_by_default=False` across all pipelines (text, restaurant, packaged).
+  - History freshness (`backend/app/api/routes/history.py`) now invalidates prior assessments when the customer's saved allergy profile changes.
+  - Unregistered restaurant `Check any dish` (`RF-20`/`RF-21`/`RF-22`) makes `restaurant_name` optional and accepts `known_ingredients` + `staff_notes` as unverified customer/staff evidence.
+  - Dedicated `/account` page (`AccountSettingsPage`) added for Change Password (`POST /api/auth/change-password`), Notification Preferences, Privacy Notices, Data Export, and Account Deletion.
+  - Fixed 6 double `/api/api/community/` paths in `CommunityWorkflows.tsx`.
+- **Final Verified Suites:** `559 passed` in Docker `test-runner` (`pytest -q`), `52/52` release gate (`python -m app.evaluation`), `tsc -b && vite build` (86 modules), and Playwright Chrome E2E (`customer_portal_e2e.cjs`, 0 console/page/404 errors).

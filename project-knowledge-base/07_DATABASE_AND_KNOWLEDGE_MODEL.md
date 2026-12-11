@@ -66,9 +66,9 @@ erDiagram
 
 ## 4. Seeded Knowledge Base Counts (Verified from `backend/app/seed/`)
 - **Allergens (`allergen_data.py`):** **15** (14 EU FIC Annex II + `wheat` as US-distinct child of `gluten`).
-- **Ingredient Concepts (`concept_data.py`):** **209** concepts across 8 `ConceptType`s (`food_source`, `ingredient`, `derivative`, `protein`, `allergen_substance`, `additive`, `prepared_food`, `general_term`).
-- **Concept Relations (`concept_data.py`):** **173** directed typed relations.
+- **Ingredient Concepts (`concept_data.py`):** **228** concepts across 8 `ConceptType`s (`food_source`, `ingredient`, `derivative`, `protein`, `allergen_substance`, `additive`, `prepared_food`, `general_term`).
+- **Concept Relations (`concept_data.py`):** **174** directed typed relations.
 - **FoodOn Mappings (`foodon_mappings.json`):** **93** verified mappings (FoodOn commit `cd73540`, `2026-09-20`), **3** excluded false-matches (e.g., `kiwi` bird), **24** alias-only review candidates.
-- **Spelling Variants (`spelling_data.py`):** **68** reviewed regional/misspelling pairs.
+- **Spelling Variants (`spelling_data.py`):** **74** reviewed regional/misspelling pairs.
 - **Indian Platform (`indian_seed.py`, `learning_data.py`):** **28** Indian ingredients, **31** regional Indian dishes, **15** allergen awareness cards, **10** learning modules.
 - **Regulatory Lists (`regulatory_data.py`):** `EU` (1169/2011 Annex II, `curated`), `US` (FALCPA/FASTER, `curated`), `IN` (FSSAI Labelling & Display Regulations 2020, **`unverified`**).

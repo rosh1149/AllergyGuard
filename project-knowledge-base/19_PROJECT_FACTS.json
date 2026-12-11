@@ -12,7 +12,7 @@
   },
   "technology_stack": {
     "backend": ["Python 3.12+", "FastAPI 0.162.0", "Uvicorn 0.54.0", "SQLAlchemy 2.1.6", "Alembic 1.20.1", "Pydantic 2.13.5", "psycopg 3.3.6"],
-    "database": "PostgreSQL 16 (48 tables, 8 Alembic migrations)",
+    "database": "PostgreSQL 16 (48 tables, 9 Alembic migrations)",
     "frontend": ["React 19.3.1", "TypeScript 5.9.3", "React Router 7.18.5", "Vite 7.3.7"],
     "ocr_and_vision": ["pytesseract 0.3.13 (Tesseract OCR)", "zxing-cpp 3.1.1", "pillow 12.3.0"],
     "nlp_and_ml": ["rapidfuzz 3.14.6", "custom hybrid NER (ner.py)", "sentence-transformers/all-MiniLM-L6-v2 (optional)", "NumPy TF-IDF n-gram fallback"],
@@ -43,12 +43,12 @@
   },
   "knowledge_base_seed_counts": {
     "allergens": 15,
-    "ingredient_concepts": 209,
-    "concept_relations": 173,
+    "ingredient_concepts": 228,
+    "concept_relations": 174,
     "foodon_verified_mappings": 93,
     "foodon_excluded": 3,
     "foodon_review_candidates": 24,
-    "spelling_variants": 68,
+    "spelling_variants": 74,
     "indian_ingredients": 28,
     "indian_dishes": 31,
     "awareness_cards": 15,
@@ -56,15 +56,16 @@
     "regulatory_lists": {"EU": "curated", "US": "curated", "IN": "unverified"}
   },
   "api_summary": {
-    "total_endpoints": 142,
-    "http_endpoints": 141,
+    "total_endpoints": 144,
+    "http_operations": 143,
+    "openapi_paths": 126,
     "websocket_endpoints": 1,
     "route_modules": 19
   },
   "database_summary": {
     "total_tables": 48,
-    "alembic_migrations": 8,
-    "latest_migration": "0008_sync_indexes"
+    "alembic_migrations": 9,
+    "latest_migration": "0009_user_token_version"
   },
   "safety_invariants": {
     "outcomes": ["PRESENT", "POSSIBLE_CROSS_CONTACT", "UNKNOWN", "NOT_LISTED_IN_VERIFIED_RECORDS"],
@@ -79,8 +80,8 @@
   "external_services": {
     "open_food_facts": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": false},
     "openrouter": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": true, "default_model": "openrouter/free"},
-    "local_http_vision": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "default_model": "HuggingFaceTB/SmolVLM2-2.2B-Instruct"},
-    "brave_search": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": true},
+    "local_http_vision": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "default_model": "ggml-org/SmolVLM2-500M-Video-Instruct-GGUF:Q8_0 (optional)"},
+    "searxng": {"status": "IMPLEMENTED_AND_VERIFIED", "requires_key": false},
     "openverse_wikimedia": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_key": false},
     "tesseract_ocr": {"status": "IMPLEMENTED_BUT_CONFIGURATION_DEPENDENT", "requires_binary": true}
   },
@@ -101,11 +102,16 @@
     "synthetic_ocr": {"images": 25, "cer": 0.0, "wer": 0.0, "real_world_photos_tested": 0}
   },
   "audit_verification_results": {
-    "frontend_build": "PASSED (tsc -b && vite build, 85 modules, 3.48s)",
+    "frontend_build": "PASSED (tsc -b && vite build, 86 modules, 4.13s)",
     "evaluation_release_gate": "PASSED (52/52 checks)",
-    "non_db_unit_mock_tests": "280 passed (23 in targeted LLM/AI/parallel/PDF + 257 in core/engine/eval/OCR)",
-    "db_integration_tests": "BLOCKED (PostgreSQL allergyguard_test password auth failed on localhost:5432)",
-    "tesseract_binary": "NOT_INSTALLED on Windows audit host"
+    "regression_suite_docker": "PASSED (48 passed in AI policy/zero-budget/Phase 1-4 subset + 3 passed in test_customer_portal_audit.py)",
+    "full_backend_suite_docker": "PASSED (559 passed, 0 failed, 0 skipped in 202.02s via test-runner)",
+    "live_http_packaged_uploads": "PASSED (cold 3.04s, warm 0.90s-1.20s, mixed_3_products 1.61s rejected & excluded from history)",
+    "live_searxng_docker": "PASSED (http://localhost:8888 & http://searxng:8080 returning 8 results/query)",
+    "live_redis_integration": "PASSED (429 Retry-After, 900s login lockout, cache, pubsub)",
+    "live_open_food_facts": "PASSED (barcode 5000159407236 -> Mars Mars 51 g)",
+    "playwright_e2e_chrome": "PASSED (customer_portal_e2e.cjs: signup/home, Check any dish without restaurant name, packaged->manual entry, profile-change history invalidation, /account password change, mobile 390x844, 0 console/page/404 errors)",
+    "real_world_ocr_provisional": "8 real OFF photos evaluated (mean CER 3.603, WER 4.467, 0 FP; 42+ human-verified photos still needed)"
   },
   "known_gaps_count": 12,
   "documentation_discrepancies_count": 8

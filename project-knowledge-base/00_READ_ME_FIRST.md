@@ -27,7 +27,7 @@ Every technical claim in this knowledge base follows a strict hierarchy:
 
 1. **Reproducible runtime behavior** (executed during this audit: `python -m app.evaluation`, `npm run typecheck && npm run build`, non-DB `pytest` runs).
 2. **Current executable source code and actual integration paths** (`backend/app/`, `frontend/src/`).
-3. **Database models and applied migrations** (`backend/app/models/`, `backend/migrations/versions/0001`–`0008`).
+3. **Database models and applied migrations** (`backend/app/models/`, `backend/migrations/versions/0001`–`0009`).
 4. **Automated tests and actual execution results** (`backend/tests/`).
 5. **Current configuration and dependency manifests** (`backend/requirements.txt`, `frontend/package.json`, `.env.example`, `docker-compose.yml`, `render.yaml`).
 6. **Existing technical documentation** (`README.md`, `SECURITY.md`, `docs/`).
