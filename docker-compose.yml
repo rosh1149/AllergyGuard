@@ -19,6 +19,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://allergyguard:allergyguard@db:5432/allergyguard
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      SEARXNG_BASE_URL: ${SEARXNG_BASE_URL:-http://searxng:8080}
     depends_on:
       db:
         condition: service_healthy
@@ -31,6 +33,48 @@ services:
       - backend
     ports:
       - "8080:80"
+
+  # Optional local VLM inference profile (`docker compose --profile local-vision up`).
+  # Default startup does not require a GPU or model download.
+  local-vision:
+    profiles: ["local-vision"]
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command: ["-hf", "ggml-org/SmolVLM2-500M-Video-Instruct-GGUF:Q8_0", "--port", "8081", "--host", "0.0.0.0"]
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8081/health || exit 1"]
+      interval: 15s
+      retries: 5
+
+  # Optional Redis shared-state profile (`docker compose --profile redis up`)
+  # for multi-worker rate limiting, login throttling, and shared caches.
+  redis:
+    profiles: ["redis"]
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # Self-hosted zero-budget SearXNG metasearch (`docker compose --profile searxng up -d searxng`)
+  # Bound to localhost only for local dev and internal Docker network for backend.
+  searxng:
+    profiles: ["searxng"]
+    image: docker.io/searxng/searxng@sha256:649ac027b32c7175cd21f7dfb52d2aac208a4366d8fdb5df9861320b8c377581
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8888/
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:8080/search?q=test&format=json' >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   pgdata:

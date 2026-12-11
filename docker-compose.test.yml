@@ -1,0 +1,37 @@
+# Isolated test environment for AllergyGuard integration, DB, and Tesseract OCR tests.
+# Uses a dedicated ephemeral Postgres 16 database on port 5434 so it never touches
+# production/dev data or collides with local port 5432 services.
+services:
+  test-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: allergyguard_test
+      POSTGRES_PASSWORD: allergyguard_test
+      POSTGRES_DB: allergyguard_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U allergyguard_test -d allergyguard_test"]
+      interval: 2s
+      retries: 15
+
+  test-runner:
+    build: ./backend
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://allergyguard_test:allergyguard_test@test-db:5432/allergyguard_test
+      DATABASE_URL: postgresql+psycopg://allergyguard_test:allergyguard_test@test-db:5432/allergyguard_test
+      ENVIRONMENT: test
+      SEED_DEMO_DATA: "true"
+      BACKGROUND_INLINE: "true"
+    volumes:
+      - ./backend:/app
+      - ./test-dataset:/test-dataset:ro
+      - ./docs:/docs:ro
+      - ./data:/data:ro
+    working_dir: /app
+    command: ["python", "-m", "pytest", "-q"]

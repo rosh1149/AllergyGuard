@@ -40,7 +40,7 @@ services:
         value: ""
       - key: OPENROUTER_TIMEOUT_SECONDS
         value: "20"
+      - key: WEB_SEARCH_ENABLED
+        value: "false"
       - key: WEB_SEARCH_PROVIDER
-        value: ""
-      - key: WEB_SEARCH_API_KEY
-        sync: false
+        value: disabled
