@@ -1,22 +1,28 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { PackagedAnalysis } from "../../api/types";
-import { ArrowLeftIcon } from "../../components/Icons";
+import { useAuth } from "../../auth/AuthContext";
 import { PhotoPicker } from "../../components/PhotoPicker";
 import { ResultView, StepsList } from "../../components/ResultView";
 import { ErrorAlert, Field, Spinner } from "../../components/ui";
-import { useI18n } from "../../i18n/I18nContext";
+import { translateAllergenName, useI18n } from "../../i18n/I18nContext";
 
 export function PackagedCheckPage() {
+  const { user } = useAuth();
   const { t } = useI18n();
   const nav = useNavigate();
+  const [searchParams] = useSearchParams();
   const [photos, setPhotos] = useState<File[]>([]);
-  const [barcode, setBarcode] = useState("");
-  const [productName, setProductName] = useState("");
+  const [barcode, setBarcode] = useState(() => searchParams.get("barcode") || "");
+  const [productName, setProductName] = useState(() => searchParams.get("product") || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [data, setData] = useState<PackagedAnalysis | null>(null);
+  const profileAllergies = [
+    ...(user?.allergy_profile?.allergens.map((a) => translateAllergenName(a.code, t, a.name)) ?? []),
+    ...(user?.allergy_profile?.custom_allergies ?? []),
+  ];
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -58,14 +64,28 @@ export function PackagedCheckPage() {
   return (
     <div className="page narrow stack">
       <div>
-        <Link to="/" className="back-link">
-          <ArrowLeftIcon size={16} /> {t("backToHome")}
-        </Link>
         <h1>{t("packagedTitle")}</h1>
         <p className="muted" style={{ margin: 0 }}>
           {t("packagedSubtitle")}
         </p>
       </div>
+
+      {/* Active Customer Allergens Strip */}
+      <section className="card-subtle spread" style={{ padding: "0.65rem 0.9rem", gap: "0.6rem", flexWrap: "wrap" }} aria-label="Active allergy profile">
+        <div className="chips" style={{ alignItems: "center" }}>
+          <strong style={{ fontSize: "0.88rem" }}>{t("checkingForLabel")}</strong>
+          {profileAllergies.length > 0 ? (
+            profileAllergies.map((name) => (
+              <span key={name} className="chip primary" style={{ fontSize: "0.82rem" }}>{name}</span>
+            ))
+          ) : (
+            <span className="muted" style={{ fontSize: "0.88rem" }}>{t("noAllergiesSet")}</span>
+          )}
+        </div>
+        <Link to="/profile" style={{ fontSize: "0.86rem", fontWeight: 600 }}>
+          {t("editAllergiesBtn")}
+        </Link>
+      </section>
 
       <div className="photo-guide">
         <img
@@ -105,6 +125,14 @@ export function PackagedCheckPage() {
         <button className="primary block" disabled={busy}>
           {busy ? t("checkingProductBtn") : t("checkProductBtn")}
         </button>
+        <div className="spread" style={{ marginTop: "0.65rem", gap: "0.5rem", flexWrap: "wrap" }}>
+          <Link to={`/check/text${productName.trim() ? `?product=${encodeURIComponent(productName.trim())}` : ""}`} style={{ fontSize: "0.88rem", fontWeight: 600 }}>
+            {t("orEnterManually")}
+          </Link>
+          <small className="muted">
+            Privacy: Photos are processed in memory and never stored.
+          </small>
+        </div>
       </form>
 
       {busy && (
@@ -119,7 +147,25 @@ export function PackagedCheckPage() {
 
       {data && (
         <div className="stack">
-          {data.targeted_requests && data.targeted_requests.length > 0 && (
+          {data.identity_state === "MIXED_PRODUCTS" && (
+            <div
+              className="card stack-sm"
+              role="alert"
+              style={{ borderLeft: "4px solid var(--ag-danger)" }}
+            >
+              <strong>Different products detected — photos were not combined</strong>
+              <p className="muted" style={{ margin: 0 }}>
+                {data.result.explanation}
+              </p>
+              {data.detected_products && data.detected_products.length > 0 && (
+                <small>
+                  <strong>Detected items:</strong> {data.detected_products.join(" · ")}
+                </small>
+              )}
+            </div>
+          )}
+
+          {data.targeted_requests && data.targeted_requests.length > 0 && data.identity_state !== "MIXED_PRODUCTS" && (
             <div
               className="card stack-sm"
               role="status"
@@ -137,6 +183,14 @@ export function PackagedCheckPage() {
                   </li>
                 ))}
               </ul>
+              <div className="row" style={{ gap: "0.5rem", marginTop: "0.25rem", flexWrap: "wrap" }}>
+                <Link
+                  to={`/check/text${(data.product?.name || productName) ? `?product=${encodeURIComponent(data.product?.name || productName)}` : ""}`}
+                  className="btn small"
+                >
+                  Enter ingredients manually
+                </Link>
+              </div>
             </div>
           )}
 
@@ -200,12 +254,22 @@ export function PackagedCheckPage() {
             </div>
           )}
 
-          <ResultView result={data.result} />
+          <ResultView
+            result={data.result}
+            saved={data.identity_state !== "MIXED_PRODUCTS" && data.result.assessment_id != null}
+            kind="packaged"
+          />
 
           {data.label.ingredients_found && (
             <details>
               <summary>{t("ocrTextSummary")}</summary>
               <p className="mono">{data.label.ingredients_text}</p>
+              {data.label.raw_text && data.label.raw_text.trim() !== data.label.ingredients_text.trim() && (
+                <details style={{ marginTop: "0.4rem" }}>
+                  <summary><small className="muted">Raw OCR text (diagnostics)</small></summary>
+                  <pre className="mono" style={{ whiteSpace: "pre-wrap", fontSize: "0.78rem" }}>{data.label.raw_text}</pre>
+                </details>
+              )}
               <div className="spread" style={{ marginTop: "0.5rem" }}>
                 <small className="muted">
                   {t("readingConfidence")} {Math.round(data.label.confidence * 100)}%
@@ -218,6 +282,7 @@ export function PackagedCheckPage() {
                       state: {
                         product_name: data.product?.name ?? productName,
                         ingredients_text: data.label.ingredients_text,
+                        may_contain_text: (data.label.may_contain_declarations ?? []).join("; "),
                       },
                     })
                   }

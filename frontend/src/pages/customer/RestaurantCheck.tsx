@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { PublicMenuItem, PublicRestaurant, RestaurantAnalysis } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { ArrowLeftIcon, SearchIcon } from "../../components/Icons";
+import { SearchIcon } from "../../components/Icons";
 import { PhotoPicker } from "../../components/PhotoPicker";
 import { ResultView, StepsList } from "../../components/ResultView";
 import { Alert, ErrorAlert, Field, Spinner } from "../../components/ui";
-import { useI18n, type Locale } from "../../i18n/I18nContext";
+import { translateAllergenName, useI18n, type Locale } from "../../i18n/I18nContext";
 import { CommunityMatches } from "../community/CommunityWorkflows";
 
 type Mode = "registered" | "unregistered";
@@ -45,6 +45,7 @@ const SERVER_CARD_COPY: Record<Locale, { title: string; ask: string; note: strin
 export function RestaurantCheckPage() {
   const { user } = useAuth();
   const { t, locale } = useI18n();
+  const [searchParams] = useSearchParams();
   const [cardLang, setCardLang] = useState<Locale>(locale);
   const [showCard, setShowCard] = useState(false);
   const [favs, setFavs] = useState<FavRest[]>(readFavs);
@@ -58,9 +59,11 @@ export function RestaurantCheckPage() {
   const [branchId, setBranchId] = useState<number | null>(null);
   const [menu, setMenu] = useState<PublicMenuItem[]>([]);
   const [menuItemId, setMenuItemId] = useState<number | null>(null);
-  const [dishName, setDishName] = useState("");
+  const [dishName, setDishName] = useState(() => searchParams.get("dish") || "");
   const [photos, setPhotos] = useState<File[]>([]);
   const [unreg, setUnreg] = useState({ restaurant_name: "", location: "" });
+  const [knownIngredients, setKnownIngredients] = useState("");
+  const [staffNotes, setStaffNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [data, setData] = useState<RestaurantAnalysis | null>(null);
@@ -132,18 +135,16 @@ export function RestaurantCheckPage() {
       const item = overrideMenuItem ?? menuItemId;
       if (item) fd.append("menu_item_id", String(item));
     } else {
-      if (!unreg.restaurant_name.trim()) {
-        setError(new Error(t("enterRestaurantNameErr")));
-        return;
-      }
-      fd.append("restaurant_name", unreg.restaurant_name);
-      fd.append("location", unreg.location);
+      fd.append("restaurant_name", unreg.restaurant_name.trim());
+      fd.append("location", unreg.location.trim());
     }
     if (!overrideMenuItem && !menuItemId && !dishName.trim() && !photos.length) {
       setError(new Error(t("chooseDishErr")));
       return;
     }
     fd.append("dish_name", dishName.trim());
+    if (knownIngredients.trim()) fd.append("known_ingredients", knownIngredients.trim());
+    if (staffNotes.trim()) fd.append("staff_notes", staffNotes.trim());
     if (!overrideMenuItem) photos.forEach((p) => fd.append("images", p));
     setBusy(true);
     setError(null);
@@ -164,7 +165,7 @@ export function RestaurantCheckPage() {
 
   const branch = restaurant?.branches.find((b) => b.id === branchId);
   const profileAllergies = [
-    ...(user?.allergy_profile?.allergens.map((a) => a.name) ?? []),
+    ...(user?.allergy_profile?.allergens.map((a) => translateAllergenName(a.code, t, a.name)) ?? []),
     ...(user?.allergy_profile?.custom_allergies ?? []),
   ];
 
@@ -181,59 +182,59 @@ export function RestaurantCheckPage() {
 
   return (
     <div className="page narrow stack">
-      <div>
-        <Link to="/" className="back-link">
-          <ArrowLeftIcon size={16} /> {t("backToHome")}
-        </Link>
-        <h1>{t("restaurantTitle")}</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          {t("restaurantSubtitle")}
-        </p>
+      <div className="spread" style={{ alignItems: "flex-start", gap: "0.75rem", flexWrap: "wrap" }}>
+        <div>
+          <h1>{t("restaurantTitle")}</h1>
+          <p className="muted" style={{ margin: 0 }}>
+            Check dishes against your allergies before ordering.
+          </p>
+        </div>
+        {profileAllergies.length > 0 && (
+          <button type="button" className="small" onClick={() => setShowCard((s) => !s)} aria-expanded={showCard}>
+            {showCard ? t("hideAllergyCard") : t("showAllergyCard")}
+          </button>
+        )}
       </div>
+
+      {/* Active Customer Allergens Strip (RF-05) */}
+      <section className="card-subtle spread" style={{ padding: "0.65rem 0.9rem", gap: "0.6rem", flexWrap: "wrap" }} aria-label="Active allergy profile">
+        <div className="chips" style={{ alignItems: "center" }}>
+          <strong style={{ fontSize: "0.88rem" }}>{t("checkingForLabel")}</strong>
+          {profileAllergies.length > 0 ? (
+            profileAllergies.map((name) => (
+              <span key={name} className="chip primary" style={{ fontSize: "0.82rem" }}>{name}</span>
+            ))
+          ) : (
+            <span className="muted" style={{ fontSize: "0.88rem" }}>{t("noAllergiesSet")}</span>
+          )}
+        </div>
+        <Link to="/profile" style={{ fontSize: "0.86rem", fontWeight: 600 }}>
+          {t("editAllergiesBtn")}
+        </Link>
+      </section>
 
       {/* Inline Server Communication Card */}
-      {profileAllergies.length > 0 && (
+      {profileAllergies.length > 0 && showCard && (
         <section className="card stack-sm" aria-label="Server allergy card">
           <div className="spread">
-            <button type="button" className="small" onClick={() => setShowCard((s) => !s)} aria-expanded={showCard}>
-              {showCard ? "Hide server allergy card" : "Show server allergy card (EN / मराठी / हिन्दी)"}
-            </button>
-            <Link to="/passport" style={{ fontSize: "0.88rem", fontWeight: 600 }}>{t("navPassport")}</Link>
-          </div>
-          {showCard && (
-            <div className="card-subtle stack-sm">
-              <div className="spread">
-                <strong>{SERVER_CARD_COPY[cardLang].title}</strong>
-                <div className="chips">
-                  {(["en", "mr", "hi"] as const).map((l) => (
-                    <button key={l} type="button" className={`small${cardLang === l ? " primary" : ""}`} onClick={() => setCardLang(l)}>
-                      {l === "en" ? "EN" : l === "mr" ? "मराठी" : "हिन्दी"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p style={{ margin: 0 }}>{SERVER_CARD_COPY[cardLang].ask}</p>
-              <div className="chips">
-                {profileAllergies.map((name) => (
-                  <span key={name} className="badge o-PRESENT">{name}</span>
-                ))}
-              </div>
-              <small className="muted">{SERVER_CARD_COPY[cardLang].note}</small>
+            <strong>{SERVER_CARD_COPY[cardLang].title}</strong>
+            <div className="chips">
+              {(["en", "mr", "hi"] as const).map((l) => (
+                <button key={l} type="button" className={`small${cardLang === l ? " primary" : ""}`} onClick={() => setCardLang(l)}>
+                  {l === "en" ? "EN" : l === "mr" ? "मराठी" : "हिन्दी"}
+                </button>
+              ))}
             </div>
-          )}
+          </div>
+          <p style={{ margin: 0 }}>{SERVER_CARD_COPY[cardLang].ask}</p>
+          <div className="chips">
+            {profileAllergies.map((name) => (
+              <span key={name} className="badge o-PRESENT">{name}</span>
+            ))}
+          </div>
+          <small className="muted">{SERVER_CARD_COPY[cardLang].note}</small>
         </section>
       )}
-
-      <div className="photo-guide">
-        <img
-          src="/images/restaurant-table.jpg"
-          alt="Freshly prepared restaurant dishes in ceramic bowls on a warm oak table"
-        />
-        <div>
-          <strong style={{ display: "block", marginBottom: "0.2rem" }}>{t("diningOutTitle")}</strong>
-          <small className="muted">{t("diningOutBody")}</small>
-        </div>
-      </div>
 
       <div>
         <div className="tabs" role="tablist">
@@ -257,7 +258,7 @@ export function RestaurantCheckPage() {
               setData(null);
             }}
           >
-            {t("tabUnlistedRestaurant")}
+            {t("checkAnyDish")}
           </button>
         </div>
 
@@ -359,6 +360,9 @@ export function RestaurantCheckPage() {
                       </button>
                     </>
                   )}
+                  <small className="muted" style={{ flexBasis: "100%" }}>
+                    Privacy: Location is used in memory only to rank nearby restaurants and is never stored or logged.
+                  </small>
                 </div>
                 {favs.length > 0 && (
                   <div className="chips" style={{ marginBottom: "0.75rem" }}>
@@ -396,7 +400,7 @@ export function RestaurantCheckPage() {
                             {isFav ? "★" : "☆"}
                           </button>
                           <button type="button" className="small" onClick={() => chooseRestaurant(r)}>
-                            {t("select")}
+                            {t("viewMenu")}
                           </button>
                         </div>
                       </li>
@@ -406,7 +410,7 @@ export function RestaurantCheckPage() {
                     <li className="muted">
                       {t("noRestaurantsFound")}{" "}
                       <button type="button" className="link" onClick={() => setMode("unregistered")}>
-                        {t("checkUnlistedBtn")}
+                        {t("checkAnyDish")}
                       </button>
                     </li>
                   )}
@@ -416,26 +420,55 @@ export function RestaurantCheckPage() {
           ) : (
             <>
               <Alert kind="info">{t("unlistedInfoAlert")}</Alert>
-              <div className="grid-2">
-                <Field label={t("restNameLabel")} required>
-                  <input
-                    required
-                    value={unreg.restaurant_name}
-                    onChange={(e) => setUnreg({ ...unreg, restaurant_name: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("locationOptionalLabel")}>
-                  <input value={unreg.location} onChange={(e) => setUnreg({ ...unreg, location: e.target.value })} />
-                </Field>
-              </div>
             </>
           )}
 
           {(mode === "unregistered" || (restaurant && branchId && !menuItemId)) && (
             <>
-              <Field label={t("dishNameLabel")}>
-                <input value={dishName} onChange={(e) => setDishName(e.target.value)} placeholder={t("dishNamePlaceholder")} />
+              <Field label={t("dishNameLabel")} required={mode === "unregistered" && photos.length === 0}>
+                <input
+                  value={dishName}
+                  onChange={(e) => setDishName(e.target.value)}
+                  placeholder={t("dishNamePlaceholder")}
+                  required={mode === "unregistered" && photos.length === 0}
+                />
               </Field>
+              {mode === "unregistered" && (
+                <details style={{ marginBottom: "0.75rem" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: "0.92rem" }}>
+                    Optional: Restaurant name, location, menu description &amp; staff notes
+                  </summary>
+                  <div className="stack-sm" style={{ marginTop: "0.65rem" }}>
+                    <div className="grid-2">
+                      <Field label="Restaurant name (optional)">
+                        <input
+                          value={unreg.restaurant_name}
+                          onChange={(e) => setUnreg({ ...unreg, restaurant_name: e.target.value })}
+                          placeholder="e.g. Spice Garden"
+                        />
+                      </Field>
+                      <Field label={t("locationOptionalLabel")}>
+                        <input value={unreg.location} onChange={(e) => setUnreg({ ...unreg, location: e.target.value })} />
+                      </Field>
+                    </div>
+                    <Field label="Menu description or known ingredients (optional)">
+                      <textarea
+                        rows={2}
+                        value={knownIngredients}
+                        onChange={(e) => setKnownIngredients(e.target.value)}
+                        placeholder="e.g. Cashew gravy, cream, butter, paneer"
+                      />
+                    </Field>
+                    <Field label="Staff-provided allergen / cross-contact info (optional)">
+                      <input
+                        value={staffNotes}
+                        onChange={(e) => setStaffNotes(e.target.value)}
+                        placeholder="e.g. Uses shared fryer or nut-based paste"
+                      />
+                    </Field>
+                  </div>
+                </details>
+              )}
               <Field label={t("dishPhotoLabel")}>
                 <PhotoPicker files={photos} onChange={setPhotos} />
               </Field>
@@ -502,23 +535,53 @@ export function RestaurantCheckPage() {
             </Alert>
           )}
 
-          <ResultView result={data.result} />
+          <ResultView
+            result={data.result}
+            kind="restaurant"
+            hideCommunityShare={Boolean(data.can_submit_feedback && data.dish)}
+          />
 
           <CommunityMatches
             restaurantId={restaurant?.id}
             dishName={data.dish?.name || dishName}
           />
 
-          {data.questions_for_staff.length > 0 && (
-            <section className="card">
-              <h3>{t("askStaffTitle")}</h3>
-              <ul className="plain checklist">
-                {data.questions_for_staff.map((q, i) => (
-                  <li key={i}>{q}</li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {data.questions_for_staff.length > 0 && (() => {
+            const dishLabel = data.dish?.name || dishName || "this dish";
+            const bakedRe = /\b(croissant|bread|brioche|baguette|bun|roll|cake|pastry|muffin|biscuit|cookie|tart|pie|naan|roti|paratha|kulcha|pasta|noodle)\b/i;
+            const coreIngRe = /\b(butter|milk|cream|wheat|flour|ghee|egg|eggs)\b/i;
+            const presentStruct: string[] = [];
+            const presentMod: string[] = [];
+            const ccList: string[] = [];
+            const unkList: string[] = [];
+            for (const a of data.result.your_allergens) {
+              const nm = translateAllergenName(a.code, t, a.name);
+              if (a.outcome === "PRESENT") {
+                const isStruct = bakedRe.test(dishLabel) && a.evidence.some((e) => coreIngRe.test(e.ingredient || ""));
+                (isStruct ? presentStruct : presentMod).push(nm);
+              } else if (a.outcome === "POSSIBLE_CROSS_CONTACT") {
+                ccList.push(nm);
+              } else if (a.outcome === "UNKNOWN") {
+                unkList.push(nm);
+              }
+            }
+            const locQs: string[] = [];
+            if (presentStruct.length) locQs.push(t("staffQStructural", { dish: dishLabel, names: presentStruct.join(", ") }));
+            if (presentMod.length) locQs.push(t("staffQModifiable", { dish: dishLabel, names: presentMod.join(", ") }));
+            if (ccList.length) locQs.push(t("staffQCrossContact", { dish: dishLabel, names: ccList.join(", ") }));
+            if (unkList.length) locQs.push(t("staffQUncertain", { names: unkList.join(", ") }));
+            locQs.push(data.restaurant.registered ? t("staffQRegisteredConfirm") : t("staffQUnregisteredConfirm"));
+            return (
+              <section className="card">
+                <h3>{t("askStaffTitle")}</h3>
+                <ul className="plain checklist">
+                  {locQs.slice(0, 5).map((q, i) => (
+                    <li key={i}>{q}</li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
 
           {data.public_recipe_sources.length > 0 && (
             <details>
@@ -538,9 +601,9 @@ export function RestaurantCheckPage() {
           {data.can_submit_feedback && data.dish && (
             <section className="card-subtle" style={{ padding: "0.9rem", display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
               <div>
-                <strong>Help improve this dish info</strong>
+                <strong>{t("helpImproveDish")}</strong>
                 <div className="muted" style={{ fontSize: "0.88rem" }}>
-                  Send a private alert to the restaurant or share what you found with other AllergyGuard users.
+                  {t("helpImproveDishDesc")}
                 </div>
               </div>
               <div className="row" style={{ gap: "0.5rem" }}>
@@ -548,13 +611,13 @@ export function RestaurantCheckPage() {
                   className="btn btn-sm btn-primary"
                   to={`/community/restaurant-feedback?restaurantId=${restaurant?.id ?? ""}&dishId=${data.dish.menu_item_id}&dishName=${encodeURIComponent(data.dish.name)}`}
                 >
-                  Send Feedback to Restaurant
+                  {t("sendRestaurantFeedback")}
                 </Link>
                 <Link
                   className="btn btn-sm"
                   to={`/community/share?sourceKind=restaurant&restaurantId=${restaurant?.id ?? ""}&dishName=${encodeURIComponent(data.dish.name)}&evidenceSource=menu`}
                 >
-                  Share Finding With Community
+                  {t("shareCommunityBtn")}
                 </Link>
               </div>
             </section>

@@ -270,6 +270,7 @@ export interface PackagedAnalysis {
     ingredients_found: boolean;
     heading_found: boolean;
     ingredients_text: string;
+    raw_text?: string;
     confidence: number;
     contains_declarations?: string[];
     may_contain_declarations?: string[];
@@ -303,11 +304,12 @@ export interface PackagedAnalysis {
   needs_confirmation?: boolean;
   analysis_id?: string;
   processing_state?: string;
-  identity_state?: "CONFIRMED" | "PROBABLE" | "AMBIGUOUS" | "UNIDENTIFIED";
+  identity_state?: "CONFIRMED" | "PROBABLE" | "AMBIGUOUS" | "UNIDENTIFIED" | "MIXED_PRODUCTS";
   alert_level?: "SUCCESS" | "NEEDS_ATTENTION" | "BLOCKED";
   targeted_requests?: string[];
   vision_triggered?: boolean;
   vision_reason?: string;
+  detected_products?: string[];
 }
 
 export interface DishCandidate {

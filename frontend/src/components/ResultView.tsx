@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { AllergenAssessment, AnalysisResult, EvidenceRef, Outcome, SourceSummary, StageRecord, Step } from "../api/types";
-import { useI18n } from "../i18n/I18nContext";
+import { translateAllergenName, useI18n } from "../i18n/I18nContext";
+import type { TranslationKey } from "../i18n/en";
 import { OutcomeIcon } from "./Icons";
 import { Alert, Disclosure, OutcomeBadge } from "./ui";
 
@@ -106,7 +107,7 @@ function AllergenCard({ a }: { a: AllergenAssessment }) {
     <article className={`allergen-card o-${a.outcome}`}>
       <div className="spread">
         <strong>
-          {a.name}
+          {translateAllergenName(a.code, t, a.name)}
           {a.is_custom && <small className="muted"> {t("customAllergyTag")}</small>}
         </strong>
         <OutcomeBadge outcome={a.outcome} />
@@ -295,42 +296,79 @@ function shorten(t: string, n = 80): string {
   return x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x;
 }
 
+type TFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
+
 /** What was found and where, in a few words. Never says an allergen is absent, only "not found in the records". */
-export function glanceText(a: AllergenAssessment): string {
+export function glanceText(a: AllergenAssessment, t?: TFn): string {
   const names = (kinds: string[]) => [...new Set(a.evidence.filter((e) => kinds.includes(e.kind)).map((e) => e.ingredient).filter(Boolean))];
-  const list = (xs: string[]) => (xs.length > 3 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : xs.join(", "));
+  const list = (xs: string[]) => (xs.length > 3 ? `${xs.slice(0, 3).join(", ")} (+${xs.length - 3})` : xs.join(", "));
   switch (a.outcome) {
     case "PRESENT": {
       const ing = names(["presence"]);
-      if (ing.length) return `in ${list(ing)}`;
-      return a.evidence.some((e) => e.kind === "declared") ? "declared as an allergen by the source" : "found in the ingredients";
+      if (ing.length) return t ? t("glanceIn", { list: list(ing) }) : `in ${list(ing)}`;
+      return t ? t("outcome_PRESENT") : (a.evidence.some((e) => e.kind === "declared") ? "declared as an allergen by the source" : "found in the ingredients");
     }
     case "POSSIBLE_CROSS_CONTACT": {
       const d = [...new Set(a.evidence.filter((e) => e.kind === "cross_contact" || e.kind === "candidate_cross_contact").map((e) => e.detail).filter(Boolean))];
-      return d.length ? `possible cross-contact: ${shorten(d.slice(0, 2).join("; "))}` : "possible cross-contact";
+      const detail = d.length ? shorten(d.slice(0, 2).join("; ")) : "";
+      if (t) return detail ? t("glanceCrossContact", { list: detail }) : t("outcome_POSSIBLE_CROSS_CONTACT");
+      return detail ? `possible cross-contact: ${detail}` : "possible cross-contact";
     }
     case "UNKNOWN": {
       const ing = names(["possible_source", "candidate"]);
+      if (t) return ing.length ? t("glanceNotEnoughWithIng", { list: list(ing) }) : t("glanceNotEnough");
       return ing.length ? `not enough information: ${list(ing)} may contain it` : "not enough reliable information to say";
     }
     default:
-      return "not in the verified records (this does not prove it is absent)";
+      return t ? t("outcome_NOT_LISTED_IN_VERIFIED_RECORDS") : "not in the verified records (this does not prove it is absent)";
   }
 }
 
 function AtAGlance({ items }: { items: AllergenAssessment[] }) {
   const { t } = useI18n();
   const sorted = [...items].sort((a, b) => SEVERITY.indexOf(a.outcome) - SEVERITY.indexOf(b.outcome));
+  const nonGrouped = sorted.filter((a) => a.outcome !== "UNKNOWN");
+  const unknowns = sorted.filter((a) => a.outcome === "UNKNOWN");
+
+  // Group UNKNOWN allergens that share the exact same primary reason to avoid repeating identical warnings.
+  const groups = new Map<string, AllergenAssessment[]>();
+  for (const a of unknowns) {
+    const key = `${glanceText(a, t)}||${a.reasons[0] ?? ""}`;
+    const list = groups.get(key) ?? [];
+    list.push(a);
+    groups.set(key, list);
+  }
+
   return (
     <section aria-label={t("yourAllergiesSection")}>
       <ul className="glance-list">
-        {sorted.map((a) => (
+        {nonGrouped.map((a) => (
           <li key={a.code} className={`glance-row o-${a.outcome}`}>
-            <span className="glance-name">{a.name}{a.is_custom && <small> {t("customAllergyTag")}</small>}</span>
+            <span className="glance-name">
+              {translateAllergenName(a.code, t, a.name)}
+              {a.is_custom && <small> {t("customAllergyTag")}</small>}
+            </span>
             <span className="glance-label">{t(`outcome_${a.outcome}`)}</span>
-            <span className="glance-what">{glanceText(a)}</span>
+            <span className="glance-what">{glanceText(a, t)}</span>
           </li>
         ))}
+        {[...groups.values()].map((group) => {
+          const first = group[0];
+          const names = group.map((g) => translateAllergenName(g.code, t, g.name));
+          const label =
+            names.length === 1
+              ? names[0]
+              : names.length <= 3
+                ? names.join(", ")
+                : `${names.slice(0, 3).join(", ")} (+${names.length - 3})`;
+          return (
+            <li key={group.map((g) => g.code).join("-")} className="glance-row o-UNKNOWN">
+              <span className="glance-name">{label}</span>
+              <span className="glance-label">{t("outcome_UNKNOWN")}</span>
+              <span className="glance-what">{glanceText(first, t)}</span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -345,7 +383,22 @@ function readDetailsPref(): boolean {
   }
 }
 
-export function ResultView({ result, saved = true }: { result: AnalysisResult; saved?: boolean }) {
+function nextStepText(o: Outcome, kind: "packaged" | "restaurant" | "text", t: TFn): string {
+  const prefix = kind === "packaged" ? "nextStepPackaged" : kind === "restaurant" ? "nextStepRestaurant" : "nextStepText";
+  return t(`${prefix}_${o}` as TranslationKey);
+}
+
+export function ResultView({
+  result,
+  saved = true,
+  kind = "text",
+  hideCommunityShare = false,
+}: {
+  result: AnalysisResult;
+  saved?: boolean;
+  kind?: "packaged" | "restaurant" | "text";
+  hideCommunityShare?: boolean;
+}) {
   const { t, formatDate } = useI18n();
   const o = result.overall_outcome;
   const [details, setDetails] = useState(readDetailsPref);
@@ -384,15 +437,7 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
           </div>
         )}
         <div className="verdict-meta" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontWeight: 600 }}>
-            {o === "PRESENT"
-              ? "Next step: Avoid this item or confirm an allergen-free alternative with staff/manufacturer."
-              : o === "POSSIBLE_CROSS_CONTACT"
-                ? "Next step: Ask staff or check the package for shared-equipment warnings."
-                : o === "UNKNOWN"
-                  ? "Next step: Check the physical ingredients label or ask restaurant staff before eating."
-                  : "Next step: Always double-check the physical package or confirm with staff."}
-          </span>
+          <span style={{ fontWeight: 600 }}>{nextStepText(o, kind, t)}</span>
           <Link to="/guide" style={{ fontSize: "0.86rem", fontWeight: 600 }}>{t("navGuide")}</Link>
         </div>
       </div>
@@ -426,7 +471,7 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
               <span key={a.code} className={`badge o-${a.outcome}`}>
                 <OutcomeIcon outcome={a.outcome} size={13} />
                 <span>
-                  {a.name}: {t(`outcome_${a.outcome}`).toLowerCase()}
+                  {translateAllergenName(a.code, t, a.name)}: {t(`outcome_${a.outcome}`)}
                 </span>
               </span>
             ))}
@@ -453,31 +498,76 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
         </Alert>
       )}
 
-      {result.limitations.length > 0 && (
-        <section className="card">
-          <h3>{t("limitationsTitle")}</h3>
-          <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.15rem" }}>
-            {result.limitations.map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {result.limitations.length > 0 && (() => {
+        const uniqueLimits = [...new Set(result.limitations)];
+        return (
+          <section className="card">
+            <h3>{t("limitationsTitle")}</h3>
+            <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.15rem" }}>
+              {uniqueLimits.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          </section>
+        );
+      })()}
 
       {/* Level 1: Everyday User Explanation */}
       <Disclosure
         title={t("explanationSummary")}
-        subtitle="Understand what AllergyGuard found and what remains unknown."
+        subtitle={t(`verdictSubline_${o}`)}
         meta={result.explanation_source === "llm" ? t("explanationAiNote") : undefined}
         defaultOpen={true}
       >
-        <div className="explanation">{result.explanation}</div>
+        {result.explanation_source === "llm" ? (
+          <div className="explanation">{result.explanation}</div>
+        ) : (
+          <div className="explanation stack-sm">
+            <p style={{ margin: 0, fontWeight: 600 }}>{t(`verdictHeadline_${o}`)}</p>
+            {result.identity_label && (
+              <p style={{ margin: 0 }}>
+                <strong>{t("expChecked")}:</strong> {result.identity_label}
+              </p>
+            )}
+            {result.your_allergens.length > 0 && (
+              <div>
+                <strong>{t("expYourAllergens")}:</strong>
+                <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.2rem" }}>
+                  {result.your_allergens.map((a) => (
+                    <li key={a.code}>
+                      <strong>{translateAllergenName(a.code, t, a.name)}:</strong> {t(`outcome_${a.outcome}`)} — {glanceText(a, t)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {result.other_allergens.length > 0 && (
+              <p style={{ margin: 0 }}>
+                <strong>{t("expOtherAllergens")}:</strong>{" "}
+                {result.other_allergens.map((a) => `${translateAllergenName(a.code, t, a.name)} (${t(`outcome_${a.outcome}`)})`).join(", ")}
+              </p>
+            )}
+            {result.conflicts.length > 0 && (
+              <div>
+                <strong>{t("expConflicts")}:</strong>
+                <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.2rem" }}>
+                  {result.conflicts.map((c, idx) => (
+                    <li key={idx}>{c.description}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="muted" style={{ margin: 0, fontSize: "0.9rem" }}>
+              {t("expFooterConfirm")}
+            </p>
+          </div>
+        )}
         {result.explanation_grounding && result.explanation_grounding.mode && (
           <div style={{ marginTop: "0.5rem" }}>
             <small className="muted">
-              Grounding: {result.explanation_grounding.mode === "openrouter_rag" ? "OpenRouter AI (using verified records)" : "Built-in template"}
-              {typeof result.explanation_grounding.evidence_items === "number" && ` · ${result.explanation_grounding.evidence_items} evidence items`}
-              {typeof result.explanation_grounding.foodon_concepts === "number" && result.explanation_grounding.foodon_concepts > 0 && ` · ${result.explanation_grounding.foodon_concepts} FoodOn concepts`}
+              {result.explanation_grounding.mode === "openrouter_rag" ? t("groundingOpenRouter") : t("groundingTemplate")}
+              {typeof result.explanation_grounding.evidence_items === "number" && ` · ${result.explanation_grounding.evidence_items}`}
+              {typeof result.explanation_grounding.foodon_concepts === "number" && result.explanation_grounding.foodon_concepts > 0 && ` · ${result.explanation_grounding.foodon_concepts} FoodOn`}
             </small>
           </div>
         )}
@@ -514,7 +604,14 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
                       {ent.foodon_id && <small className="muted"> ({ent.foodon_id})</small>}
                     </span>
                     <span className="badge neutral">
-                      {ent.label} · {Math.round(ent.confidence * 100)}%
+                      {ent.label}
+                      {ent.label === "AMBIGUOUS"
+                        ? " · source unstated"
+                        : ent.method === "kb_lexicon" && ent.confidence >= 0.95
+                          ? " · exact match"
+                          : ent.confidence < 0.95
+                            ? ` · ${Math.round(ent.confidence * 100)}%`
+                            : ""}
                     </span>
                   </li>
                 ))}
@@ -527,8 +624,8 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
       {result.sources.length > 0 && (
         <Disclosure
           title={t("sourcesSummary")}
-          subtitle="Check where the information came from."
-          meta={`${result.sources.length} source${result.sources.length === 1 ? "" : "s"}`}
+          subtitle={t("sourcesSubtitle")}
+          meta={result.sources.length === 1 ? t("sourceCountOne") : t("sourceCountMany", { count: result.sources.length })}
           defaultOpen={false}
         >
           <ul className="plain">
@@ -544,34 +641,48 @@ export function ResultView({ result, saved = true }: { result: AnalysisResult; s
         <TraceView trace={result.trace} duration={result.duration_ms} knowledgeVersion={result.knowledge_version} />
       )}
 
-      <div style={{ marginTop: "0.6rem" }}>
-        <Link
-          className="btn btn-sm"
-          to={`/community/share?sourceKind=packaged&ingredient=${encodeURIComponent(result.your_allergens.find((a) => a.outcome === "PRESENT")?.evidence?.[0]?.ingredient || result.identity_label || "")}&allergen=${encodeURIComponent(result.your_allergens.find((a) => a.outcome === "PRESENT")?.name || "")}&product=${encodeURIComponent(result.identity_label || "")}`}
-        >
-          Share This Finding With the AllergyGuard Community
-        </Link>
-      </div>
+      {saved && !hideCommunityShare && result.assessment_id != null && (
+        <div style={{ marginTop: "0.6rem" }}>
+          <Link
+            className="btn btn-sm"
+            to={`/community/share?sourceKind=${kind === "restaurant" ? "restaurant" : "packaged"}&ingredient=${encodeURIComponent(result.your_allergens.find((a) => a.outcome === "PRESENT")?.evidence?.[0]?.ingredient || result.identity_label || "")}&allergen=${encodeURIComponent(result.your_allergens.find((a) => a.outcome === "PRESENT")?.name || "")}&product=${encodeURIComponent(result.identity_label || "")}`}
+          >
+            {t("shareCommunityBtn")}
+          </Link>
+        </div>
+      )}
 
-      <p className="disclaimer">{result.disclaimer}</p>
+      <p className="disclaimer">{t("verdictSubline_" + o as TranslationKey)}</p>
     </div>
   );
 }
 
 export function StepsList({ steps }: { steps: Step[] }) {
   const { t } = useI18n();
+  const validSteps = steps.filter((s) => s && s.name && s.name.trim());
+  if (validSteps.length === 0) return null;
+  const stepLabel = (name: string) => {
+    const key = `stepName_${name}` as TranslationKey;
+    const translated = t(key);
+    return translated === key ? name.replace(/_/g, " ") : translated;
+  };
+  const statusLabel = (st: string) => {
+    const key = `stepStatus_${st}` as TranslationKey;
+    const translated = t(key);
+    return translated === key ? st : translated;
+  };
   return (
     <details>
       <summary>{t("howCheckedSummary")}</summary>
-      <ul className="plain">
-        {steps.map((s, i) => (
+      <ul className="plain" style={{ listStyle: "none", padding: 0, margin: "0.5rem 0 0" }}>
+        {validSteps.map((s, i) => (
           <li key={i} className="spread">
             <span>
-              <strong style={{ textTransform: "capitalize" }}>{s.name.replace(/_/g, " ")}</strong>
+              <strong>{stepLabel(s.name)}</strong>
               {s.detail && <small className="muted"> — {s.detail}</small>}
             </span>
             <span className={`badge ${s.status === "done" ? "ok" : s.status === "failed" ? "o-PRESENT" : "neutral"}`}>
-              {s.status}
+              {statusLabel(s.status)}
             </span>
           </li>
         ))}

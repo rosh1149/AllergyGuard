@@ -5,6 +5,7 @@ import type { AssessmentDetail, AssessmentSummary } from "../../api/types";
 import { ArrowLeftIcon, ClockIcon, SearchIcon } from "../../components/Icons";
 import { ResultView } from "../../components/ResultView";
 import { Alert, ConfirmDialog, EmptyState, ErrorAlert, OutcomeBadge, Spinner } from "../../components/ui";
+import { formatAllergenName, useAllergens } from "../../components/useAllergens";
 import { useI18n } from "../../i18n/I18nContext";
 
 const RECHECK: Record<string, string> = {
@@ -12,6 +13,21 @@ const RECHECK: Record<string, string> = {
   restaurant: "/check/restaurant",
   text: "/check/text",
 };
+
+function recheckUrl(a: { kind: string; barcode?: string | null; label?: string | null }): string {
+  const base = RECHECK[a.kind] ?? "/check/packaged";
+  const params = new URLSearchParams();
+  if (a.kind === "packaged") {
+    if (a.barcode) params.set("barcode", a.barcode);
+    if (a.label) params.set("product", a.label);
+  } else if (a.kind === "restaurant" && a.label) {
+    params.set("dish", a.label.split(" at ")[0].trim());
+  } else if (a.kind === "text" && a.label) {
+    params.set("product", a.label);
+  }
+  const q = params.toString();
+  return q ? `${base}?${q}` : base;
+}
 
 function Outdated({ reasons }: { reasons: string[] }) {
   const { t } = useI18n();
@@ -28,6 +44,7 @@ function Outdated({ reasons }: { reasons: string[] }) {
 
 export function HistoryPage() {
   const { t, formatDate } = useI18n();
+  const { byCode } = useAllergens();
   const [items, setItems] = useState<AssessmentSummary[] | null>(null);
   const [insights, setInsights] = useState<{
     total_checks: number;
@@ -80,7 +97,7 @@ export function HistoryPage() {
           {insights.frequent_allergens.length > 0 && (
             <div className="insight-cell">
               <span className="insight-val" style={{ fontSize: "1rem" }}>
-                {insights.frequent_allergens.slice(0, 3).map((f) => `${f.code} (${f.count})`).join(", ")}
+                {insights.frequent_allergens.slice(0, 3).map((f) => `${formatAllergenName(f.code, byCode)} (${f.count})`).join(", ")}
               </span>
               <span className="insight-lbl">Frequent detections</span>
             </div>
@@ -126,15 +143,18 @@ export function HistoryPage() {
                 <div className="viz-list">
                   {(() => {
                     const max = Math.max(...insights.frequent_allergens.map((x) => x.count), 1);
-                    return insights.frequent_allergens.slice(0, 5).map((f) => (
-                      <div key={f.code} className="viz-row">
-                        <span style={{ fontWeight: 600 }}>{f.code}</span>
-                        <div className="viz-track" role="img" aria-label={`${f.code}: ${f.count}`}>
-                          <div className="viz-fill o-PRESENT" style={{ width: `${Math.round((f.count / max) * 100)}%` }} />
+                    return insights.frequent_allergens.slice(0, 5).map((f) => {
+                      const label = formatAllergenName(f.code, byCode);
+                      return (
+                        <div key={f.code} className="viz-row">
+                          <span style={{ fontWeight: 600 }}>{label}</span>
+                          <div className="viz-track" role="img" aria-label={`${label}: ${f.count}`}>
+                            <div className="viz-fill o-PRESENT" style={{ width: `${Math.round((f.count / max) * 100)}%` }} />
+                          </div>
+                          <small className="muted">{f.count}×</small>
                         </div>
-                        <small className="muted">{f.count}×</small>
-                      </div>
-                    ));
+                      );
+                    });
                   })()}
                 </div>
               </div>
@@ -297,7 +317,7 @@ export function HistoryDetailPage() {
           </p>
         </div>
         <div className="row">
-          <Link to={RECHECK[a.kind]} className="btn small primary">
+          <Link to={recheckUrl(a)} className="btn small primary">
             {t("checkAgainBtn")}
           </Link>
           <button type="button" className="small danger" onClick={() => setConfirmDelete(true)}>

@@ -31,26 +31,28 @@ const EXAMPLES = [
 export function TextCheckPage() {
   const { t } = useI18n();
   const loc = useLocation();
-  const prefill = (loc.state as { product_name?: string; ingredients_text?: string } | null) ?? null;
+  const prefill = (loc.state as { product_name?: string; ingredients_text?: string; may_contain_text?: string } | null) ?? null;
 
+  const queryProduct = new URLSearchParams(loc.search).get("product") ?? "";
   const [form, setForm] = useState({
-    product_name: prefill?.product_name ?? "",
+    product_name: prefill?.product_name ?? queryProduct,
     ingredients_text: prefill?.ingredients_text ?? "",
-    may_contain_text: "",
+    may_contain_text: prefill?.may_contain_text ?? "",
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
 
   useEffect(() => {
-    if (prefill?.ingredients_text) {
+    if (prefill?.ingredients_text || prefill?.may_contain_text) {
       setForm((prev) => ({
         ...prev,
         product_name: prefill.product_name ?? prev.product_name,
         ingredients_text: prefill.ingredients_text ?? prev.ingredients_text,
+        may_contain_text: prefill.may_contain_text ?? prev.may_contain_text,
       }));
     }
-  }, [prefill?.product_name, prefill?.ingredients_text]);
+  }, [prefill?.product_name, prefill?.ingredients_text, prefill?.may_contain_text]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -129,7 +131,7 @@ export function TextCheckPage() {
       <ErrorAlert error={error} />
       {result && (
         <>
-          <ResultView result={result} />
+          <ResultView result={result} kind="text" />
           <p className="muted" style={{ fontSize: "0.9rem" }}>
             Unfamiliar ingredient name?{" "}
             <Link to="/tools/hidden-detector">{t("hiddenDetectorTitle")}</Link> or{" "}

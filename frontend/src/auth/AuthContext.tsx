@@ -50,6 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    if (getToken()) {
+      api("/auth/logout", { method: "POST" }).catch(() => {});
+    }
     setToken(null);
     setUser(null);
   }, []);

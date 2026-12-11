@@ -28,6 +28,7 @@ import { CommunitySharePage, ContributionDetailPage, ReportDetailPage, Restauran
 import { ReviewerDashboardPage } from "./pages/reviewer/ReviewerDashboard";
 import { LanguageSwitcher, useI18n } from "./i18n/I18nContext";
 import { LoginPage, RestaurantSignupPage, SignupPage } from "./pages/Auth";
+import { AccountSettingsPage } from "./pages/customer/AccountSettings";
 import {
   AdminAuditPage,
   AdminLayout,
@@ -146,10 +147,16 @@ function TopBar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
                   <small className="muted">{user?.email}</small>
                 </div>
                 {user?.role === "customer" && (
-                  <NavLink to="/profile" className="user-dropdown-item" role="menuitem" onClick={() => setMenuOpen(false)}>
-                    <HeartShieldIcon size={16} />
-                    <span>{t("navAllergies")}</span>
-                  </NavLink>
+                  <>
+                    <NavLink to="/profile" className="user-dropdown-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                      <HeartShieldIcon size={16} />
+                      <span>{t("navAllergies")}</span>
+                    </NavLink>
+                    <NavLink to="/account" className="user-dropdown-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                      <IdCardIcon size={16} />
+                      <span>{t("accountSettingsTitle")}</span>
+                    </NavLink>
+                  </>
                 )}
                 <button
                   type="button"
@@ -194,7 +201,7 @@ function LeftSidebar({
     { to: "/explore/ingredients", label: t("navExplore"), icon: <CompassIcon size={19} /> },
     { to: "/profile", label: t("navAllergies"), icon: <HeartShieldIcon size={19} /> },
     { to: "/feedback", label: t("navSuggestions"), icon: <MessageSquareIcon size={19} /> },
-    { to: "/community", label: "Community", icon: <CompassIcon size={19} /> },
+    { to: "/community", label: t("navCommunity"), icon: <CompassIcon size={19} /> },
     { to: "/passport", label: t("navPassport"), icon: <IdCardIcon size={19} /> },
     { to: "/guide", label: t("navGuide"), icon: <BookOpenIcon size={19} /> },
   ];
@@ -205,13 +212,13 @@ function LeftSidebar({
       : role === "admin"
         ? [
             { to: "/admin", label: t("navAdmin"), icon: <CompassIcon size={19} />, end: true },
-            { to: "/admin/community", label: "Final Approvals", icon: <MessageSquareIcon size={19} /> },
+            { to: "/admin/community", label: t("navFinalApprovals"), icon: <MessageSquareIcon size={19} /> },
           ]
         : role === "reviewer"
-          ? [{ to: "/reviewer", label: "Review Tasks", icon: <CompassIcon size={19} />, end: true }]
+          ? [{ to: "/reviewer", label: t("navReviewTasks"), icon: <CompassIcon size={19} />, end: true }]
           : [
               { to: "/dashboard", label: t("navDashboard"), icon: <CompassIcon size={19} />, end: true },
-              { to: "/dashboard/community", label: "Community", icon: <MessageSquareIcon size={19} /> },
+              { to: "/dashboard/community", label: t("navCommunity"), icon: <MessageSquareIcon size={19} /> },
             ];
 
   return (
@@ -374,6 +381,13 @@ function GuestOnly() {
 }
 
 export function App() {
+  const { user } = useAuth();
+  const { bindUserLocale } = useI18n();
+
+  useEffect(() => {
+    bindUserLocale(user?.id ?? null);
+  }, [user?.id, bindUserLocale]);
+
   return (
     <Routes>
       <Route element={<GuestOnly />}>
@@ -387,6 +401,7 @@ export function App() {
         <Route path="/check/restaurant" element={<RestaurantCheckPage />} />
         <Route path="/check/text" element={<TextCheckPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/account" element={<AccountSettingsPage />} />
         <Route path="/feedback" element={<MyFeedbackPage />} />
         <Route path="/community" element={<CustomerCommunityPage />} />
         <Route path="/community/restaurant-feedback" element={<RestaurantFeedbackPage />} />

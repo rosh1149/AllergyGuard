@@ -50,7 +50,7 @@ export function RestaurantFeedbackPage() {
     setBusy(true);
     setError("");
     try {
-      const created = await api<{ id: number }>("/api/community/reports", {
+      const created = await api<{ id: number }>("/community/reports", {
         method: "POST",
         json: {
           restaurant_id: restaurantId,
@@ -151,7 +151,7 @@ export function ReportDetailPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<{ items: Array<NonNullable<typeof report>> }>("/api/community/reports/mine?page_size=50")
+    api<{ items: Array<NonNullable<typeof report>> }>("/community/reports/mine?page_size=50")
       .then((res) => {
         const found = res.items.find((x) => x.id === Number(reportId));
         if (!found) setError("Report not found.");
@@ -224,7 +224,7 @@ export function CommunitySharePage() {
     setBusy(true);
     setError("");
     try {
-      const created = await api<{ id: number }>("/api/community/contributions", {
+      const created = await api<{ id: number }>("/community/contributions", {
         method: "POST",
         json: {
           source_kind: sourceKind,
@@ -332,7 +332,7 @@ export function ContributionDetailPage() {
   const [msg, setMsg] = useState("");
 
   function load() {
-    api<CommunityContributionItem>(`/api/community/contributions/${contributionId}`)
+    api<CommunityContributionItem>(`/community/contributions/${contributionId}`)
       .then(setItem)
       .catch((e) => setError(e instanceof Error ? e.message : "Contribution not found."));
   }
@@ -345,7 +345,7 @@ export function ContributionDetailPage() {
     setError("");
     setMsg("");
     try {
-      const updated = await api<CommunityContributionItem>(`/api/community/contributions/${contributionId}/react`, {
+      const updated = await api<CommunityContributionItem>(`/community/contributions/${contributionId}/react`, {
         method: "POST",
         json: { kind, note: "" },
       });
@@ -406,7 +406,7 @@ export function CommunityMatches({
     if (restaurantId) params.set("restaurant_id", String(restaurantId));
     if (dishName) params.set("dish_name", dishName);
     if (!params.toString()) return;
-    api<{ items: CommunityContributionItem[] }>(`/api/community/contributions/match?${params.toString()}`)
+    api<{ items: CommunityContributionItem[] }>(`/community/contributions/match?${params.toString()}`)
       .then((d) => setItems(d.items))
       .catch(() => {});
   }, [ingredient, restaurantId, dishName]);

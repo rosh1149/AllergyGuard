@@ -66,11 +66,16 @@ export function ProfilePage() {
         </section>
 
         <div className="stack">
-          <section className="card">
+          <section className="card stack-sm">
             <h2>{t("accountSectionTitle")}</h2>
             <p className="muted" style={{ margin: 0 }}>
               {t("signedInAs")} <strong>{user?.full_name}</strong> ({user?.email})
             </p>
+            <div>
+              <Link to="/account" className="btn small">
+                Password, notifications &amp; settings →
+              </Link>
+            </div>
           </section>
 
           <YourData />

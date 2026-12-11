@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useSync } from "../api/sync";
+import { useI18n } from "../i18n/I18nContext";
 
 interface Prefs {
   in_app_enabled: boolean;
@@ -13,6 +14,7 @@ interface Prefs {
 
 export function NotificationBell() {
   const { unreadCount, notifications, markRead, markAllRead, wsStatus } = useSync();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
@@ -80,14 +82,14 @@ export function NotificationBell() {
           style={{ width: "min(340px, calc(100vw - 1.5rem))", maxHeight: "75vh", overflowY: "auto", padding: "0.75rem", right: 0 }}
         >
           <div className="spread" style={{ marginBottom: "0.5rem" }}>
-            <strong>Notifications</strong>
+            <strong>{t("notificationsTitle")}</strong>
             <div style={{ display: "flex", gap: "0.4rem" }}>
               <button type="button" className="btn btn-sm" onClick={togglePrefs}>
                 {showPrefs ? "List" : "Prefs"}
               </button>
               {unreadCount > 0 && (
                 <button type="button" className="btn btn-sm" onClick={() => markAllRead()}>
-                  Mark all read
+                  {t("markAllRead")}
                 </button>
               )}
             </div>
